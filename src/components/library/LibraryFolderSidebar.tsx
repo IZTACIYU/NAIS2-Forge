@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useDroppable } from '@dnd-kit/core'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, Home, Images, Pencil, Trash2 } from 'lucide-react'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, GripVertical, Home, Images, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -30,6 +30,7 @@ import { FolderColorContextMenu } from '@/components/common/FolderColorContextMe
 
 export { LIBRARY_ALL_FOLDER_ID, LIBRARY_UNGROUPED_FOLDER_ID } from '@/stores/library-store'
 export const LIBRARY_FOLDER_DROP_PREFIX = 'library-folder:'
+export const LIBRARY_FOLDER_ROOT_DROP_ID = 'library-folder-root'
 
 export type LibraryFolderSelection = string
 
@@ -38,17 +39,20 @@ interface LibraryFolderSidebarProps {
     selectedFolderId: LibraryFolderSelection
     onSelectFolder: (folderId: LibraryFolderSelection) => void
     isDraggingItem: boolean
+    isDraggingFolder: boolean
 }
 
 interface DroppableFolderRowProps {
     dropId: string
     enabled: boolean
+    folderId?: string
     children: React.ReactNode
 }
 
-function DroppableFolderRow({ dropId, enabled, children }: DroppableFolderRowProps) {
+function DroppableFolderRow({ dropId, enabled, folderId, children }: DroppableFolderRowProps) {
     const { isOver, setNodeRef } = useDroppable({
         id: LIBRARY_FOLDER_DROP_PREFIX + dropId,
+        data: folderId ? { type: 'library-folder-drop', folderId } : { type: 'library-special-drop', dropId },
     })
 
     return (
@@ -61,6 +65,28 @@ function DroppableFolderRow({ dropId, enabled, children }: DroppableFolderRowPro
         >
             {children}
         </div>
+    )
+}
+
+function FolderDragHandle({ folderId }: { folderId: string }) {
+    const { t } = useTranslation()
+    const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+        id: `library-folder-drag:${folderId}`,
+        data: { type: 'library-folder', folderId },
+    })
+
+    return (
+        <button
+            ref={setNodeRef}
+            type="button"
+            className={cn('flex h-6 w-5 shrink-0 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing', isDragging && 'opacity-30')}
+            aria-label={t('library.moveFolder')}
+            onClick={event => event.stopPropagation()}
+            {...attributes}
+            {...listeners}
+        >
+            <GripVertical className="h-3.5 w-3.5" />
+        </button>
     )
 }
 
@@ -82,6 +108,7 @@ export function LibraryFolderSidebar({
     selectedFolderId,
     onSelectFolder,
     isDraggingItem,
+    isDraggingFolder,
 }: LibraryFolderSidebarProps) {
     const { t } = useTranslation()
     const {
@@ -98,6 +125,10 @@ export function LibraryFolderSidebar({
     const [editingFolderId, setEditingFolderId] = useState<string | null>(null)
     const [editingFolderName, setEditingFolderName] = useState('')
     const entryFolderId = resolveLibraryDefaultFolderId(defaultFolderId, folders)
+    const { setNodeRef: setRootDropRef, isOver: rootDropIsOver } = useDroppable({
+        id: LIBRARY_FOLDER_ROOT_DROP_ID,
+        data: { type: 'library-folder-root' },
+    })
 
     const renderDefaultEntryMenu = (folderId: string) => (
         <ContextMenuItem onSelect={() => setDefaultFolderId(defaultFolderId === folderId ? null : folderId)}>
@@ -187,7 +218,7 @@ export function LibraryFolderSidebar({
         const moveTargets = folders.filter(target => target.id !== folder.id && !descendants.has(target.id))
         return (
             <div key={folder.id}>
-                <DroppableFolderRow dropId={folder.id} enabled={isDraggingItem}>
+                <DroppableFolderRow dropId={folder.id} enabled={isDraggingItem || isDraggingFolder} folderId={folder.id}>
                     <ContextMenu>
                         <ContextMenuTrigger asChild>
                             <div
@@ -202,6 +233,7 @@ export function LibraryFolderSidebar({
                                 style={{ paddingLeft: `${4 + depth * 12}px` }}
                                 onClick={() => onSelectFolder(folder.id)}
                             >
+                                <FolderDragHandle folderId={folder.id} />
                                 <button
                                     type="button"
                                     className="flex h-6 w-5 shrink-0 items-center justify-center"
@@ -323,8 +355,12 @@ export function LibraryFolderSidebar({
 
     return (
         <aside className="flex w-[220px] min-w-[180px] max-w-[260px] shrink-0 flex-col border-r border-border/40 bg-background/20">
-            <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/30 px-3 text-xs font-medium text-muted-foreground">
-                <span>{t('library.folders', '폴더')}</span>
+            <div
+                ref={setRootDropRef}
+                className={cn('flex h-10 shrink-0 items-center justify-between border-b border-border/30 px-3 text-xs font-medium text-muted-foreground', rootDropIsOver && 'bg-primary/15 text-primary')}
+                title={isDraggingFolder ? t('library.folderDropToRoot', '최상위 폴더로 이동') : undefined}
+            >
+                <span>{isDraggingFolder ? t('library.folderDropToRoot', '최상위 폴더로 이동') : t('library.folders', '폴더')}</span>
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleCreateFolder()}>
                     <FolderPlus className="h-4 w-4" />
                 </Button>

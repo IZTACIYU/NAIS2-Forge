@@ -44,6 +44,22 @@ import { useSearchParams } from 'react-router-dom'
 
 const STACK_DROP_HOVER_MS = 1000
 
+function getFolderDropPlacement(event: DragEndEvent): FolderDropPlacement {
+    const over = event.over
+    if (!over || over.rect.height <= 0) return 'inside'
+    const startY = 'clientY' in event.activatorEvent
+        ? Number((event.activatorEvent as MouseEvent).clientY)
+        : null
+    const translated = event.active.rect.current.translated
+    const pointerY = startY !== null
+        ? startY + event.delta.y
+        : translated ? translated.top + translated.height / 2 : over.rect.top + over.rect.height / 2
+    const relativeY = (pointerY - over.rect.top) / over.rect.height
+    if (relativeY < 0.25) return 'before'
+    if (relativeY > 0.75) return 'after'
+    return 'inside'
+}
+
 const getNextThumbnailLayout = (layout: 'vertical' | 'horizontal' | 'square') => {
     if (layout === 'vertical') return 'horizontal'
     if (layout === 'horizontal') return 'square'
@@ -78,6 +94,7 @@ import { LibraryRenameDialog } from '@/components/library/LibraryRenameDialog'
 import {
     LIBRARY_ALL_FOLDER_ID,
     LIBRARY_FOLDER_DROP_PREFIX,
+    LIBRARY_FOLDER_ROOT_DROP_ID,
     LIBRARY_UNGROUPED_FOLDER_ID,
     LibraryFolderSelection,
     LibraryFolderSidebar,
@@ -86,6 +103,7 @@ import { ImageReferenceDialog } from '@/components/metadata/ImageReferenceDialog
 import { MetadataDialog } from '@/components/metadata/MetadataDialog'
 import { readFile } from '@tauri-apps/plugin-fs'
 import { isEditableEventTarget } from '@/lib/utils'
+import type { FolderDropPlacement } from '@/lib/folder-tree'
 
 // ... existing imports
 
@@ -131,6 +149,8 @@ function LibraryContent() {
         createStackFromSelected,
         moveItemToStack,
         reorderItems,
+        dropFolder,
+        dropFolderToRoot,
         currentStackId,
         setCurrentStackId,
         unstack,
@@ -138,6 +158,7 @@ function LibraryContent() {
     } = useLibraryStore()
     const { libraryPath, useAbsoluteLibraryPath, expertLibraryFolderBrowserEnabled } = useSettingsStore()
     const [activeId, setActiveId] = useState<string | null>(null)
+    const [activeFolderDragId, setActiveFolderDragId] = useState<string | null>(null)
     const [stackDropTargetId, setStackDropTargetId] = useState<string | null>(null)
     const stackDropTargetIdRef = useRef<string | null>(null)
     const stackDropCandidateRef = useRef<string | null>(null)
@@ -182,6 +203,7 @@ function LibraryContent() {
     const itemById = useMemo(() => new Map(
         flattenLibraryItems(items).map(item => [item.id, item])
     ), [items])
+    const activeFolder = activeFolderDragId ? folders.find(folder => folder.id === activeFolderDragId) : null
 
     useEffect(() => {
         if (
@@ -361,6 +383,15 @@ function LibraryContent() {
 
     const handleDragStart = (event: DragStartEvent) => {
         clearStackDropTarget()
+        const data = event.active.data.current
+        if (data?.type === 'library-folder') {
+            setActiveFolderDragId(String(data.folderId))
+            setActiveId(null)
+            activeDragItemRef.current = null
+            activeDragDescendantIdsRef.current.clear()
+            return
+        }
+        setActiveFolderDragId(null)
         const nextActiveId = String(event.active.id)
         const activeItem = itemById.get(nextActiveId) || null
         activeDragItemRef.current = activeItem
@@ -395,6 +426,25 @@ function LibraryContent() {
 
     const handleDragEnd = (event: DragEndEvent) => {
         const { active, over } = event
+        const activeData = active.data.current
+
+        if (activeData?.type === 'library-folder') {
+            const activeFolderId = String(activeData.folderId)
+            if (over?.id === LIBRARY_FOLDER_ROOT_DROP_ID) {
+                dropFolderToRoot(activeFolderId)
+            } else if (over && String(over.id).startsWith(LIBRARY_FOLDER_DROP_PREFIX)) {
+                const targetFolderId = String(over.data.current?.folderId || String(over.id).slice(LIBRARY_FOLDER_DROP_PREFIX.length))
+                if (folders.some(folder => folder.id === targetFolderId)) {
+                    dropFolder(activeFolderId, targetFolderId, getFolderDropPlacement(event))
+                }
+            }
+            clearStackDropTarget()
+            activeDragItemRef.current = null
+            activeDragDescendantIdsRef.current.clear()
+            setActiveFolderDragId(null)
+            setActiveId(null)
+            return
+        }
 
         if (over && active.id !== over.id) {
             const overId = String(over.id)
@@ -429,6 +479,7 @@ function LibraryContent() {
         clearStackDropTarget()
         activeDragItemRef.current = null
         activeDragDescendantIdsRef.current.clear()
+        setActiveFolderDragId(null)
         setActiveId(null)
     }
 
@@ -883,6 +934,7 @@ function LibraryContent() {
                             selectedFolderId={selectedFolderId}
                             onSelectFolder={setSelectedFolderId}
                             isDraggingItem={activeId !== null}
+                            isDraggingFolder={activeFolderDragId !== null}
                         />
                     )}
                     <div className="relative min-w-0 flex-1 overflow-y-auto p-6 custom-scrollbar">
@@ -935,6 +987,8 @@ function LibraryContent() {
                 >
                     {activeItem ? (
                         <LibraryItemComponent item={activeItem} isOverlay thumbnailLayout={thumbnailLayout} />
+                    ) : activeFolder ? (
+                        <div className="rounded-md border bg-background/95 px-3 py-2 text-sm font-medium shadow-xl">{activeFolder.name}</div>
                     ) : null}
                 </DragOverlay>
             </DndContext>

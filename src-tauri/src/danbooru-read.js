@@ -1,4 +1,4 @@
-// Executed only in the embedded Danbooru page. Return data through a receive-only native protocol.
+// Executed only in the embedded Danbooru page. The app intercepts this one-time navigation natively.
 (async (target, origin, replyUrl) => {
     let result;
     const controller = new AbortController();
@@ -44,5 +44,7 @@
     } finally {
         clearTimeout(timer);
     }
-    await fetch(replyUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(result) });
+    const reply = new URL(replyUrl);
+    reply.searchParams.set('payload', JSON.stringify(result));
+    location.assign(reply.href);
 })

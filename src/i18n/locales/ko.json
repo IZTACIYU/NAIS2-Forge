@@ -40,7 +40,7 @@
   },
   "announcement": {
     "title": "공지",
-    "body": "• 모바일 원격 기능을 추가했습니다.\n  PC 앱에서 QR로 휴대폰을 연결해 이미지 생성, 프롬프트·파라미터 편집, 참조·캐릭터·조각 선택 및 씬 작업을 할 수 있습니다. 생성과 저장은 PC에서 실행됩니다.\n  아직 실험적인 기능이며 보안·안정성 검증이 완료되지 않았습니다. 주의해서 사용하고 중요한 결과는 PC에서 확인해 주세요.\n\n• 라이브러리 기본 진입 폴더를 지정할 수 있습니다.\n  폴더 우클릭 메뉴에서 설정하거나 해제하세요. 전체보기 대신 지정한 위치로 진입합니다.\n\n• 단부루 위키 캐릭터 추출 기능을 추가했습니다.\n  웹뷰에서 위키의 기본 캐릭터와 Appearance·Skins 항목을 읽어 기존 캐릭터 화면에 추가합니다. 태그 DB의 게시물 수 기준과 성별 추출 옵션을 설정할 수 있습니다.\n\n• 업로드 메타데이터 제거를 수정했습니다.\n  제거 옵션을 켜면 PNG·JPEG·WebP 모두 최종 이미지의 일반 메타데이터와 숨은 프롬프트를 검사합니다. 검출되거나 검사가 실패하면 해당 이미지의 업로드와 후속 작업을 중단합니다.",
+    "body": "• 단부루 태그 복사가 제대로 수행되지 않던 문제를 해결했습니다.\n\n• 프롬프트를 블록단위로 활성 여부를 조절하는 기능이 추가됐습니다.",
     "confirm": "확인했습니다"
   },
   "app": {
@@ -450,6 +450,8 @@
     "detailPlaceholder": "masterpiece, best quality, highly detailed, absurdres...",
     "negative": "네거티브 프롬프트",
     "negativePlaceholder": "bad anatomy, low quality, blurry, worst quality...",
+    "includeInGeneration": "생성에 포함",
+    "excludeFromGeneration": "생성에서 제외",
     "character": "캐릭터",
     "fragment": "조각",
     "imageReference": "이미지 참조"
@@ -513,6 +515,10 @@
     "reorder": "\ub4dc\ub798\uadf8\ud558\uc5ec \uc815\ub82c",
     "deleteFolder": "\ud3f4\ub354 \uc0ad\uc81c (\uc774\ubbf8\uc9c0\ub294 \ubbf8\ubd84\ub958\ub85c \uc774\ub3d9)",
     "dropIntoFolder": "\uc774\ubbf8\uc9c0\ub97c \uc774 \ud3f4\ub354\ub85c \ub4dc\ub798\uadf8\ud558\uc138\uc694",
+    "dragFolder": "\ud3f4\ub354 \ub4dc\ub798\uadf8",
+    "addSubfolder": "\ud558\uc704 \ud3f4\ub354 \ucd94\uac00",
+    "subfolderName": "\ud558\uc704 \ud3f4\ub354 \uc774\ub984",
+    "moveFolderToRoot": "\uc5ec\uae30\uc5d0 \ub193\uc544 \uc0c1\uc704 \ud3f4\ub354\ub85c \uc774\ub3d9",
     "unnamedImage": "\uc774\ub984 \uc5c6\ub294 \uc774\ubbf8\uc9c0",
     "activeImages": "\ud604\uc7ac \ud65c\uc131\ud654",
     "searchPlaceholder": "\ud3f4\ub354 \ub610\ub294 \uc774\ubbf8\uc9c0 \uac80\uc0c9...",
@@ -1130,6 +1136,9 @@
     "linkUrlPlaceholder": "예: https://pixiv.net",
     "danbooruSettings": "단부루 태그 설정",
     "copyPrompt": "일반 프롬 복사",
+    "danbooruTagsCopied": "프롬프트를 클립보드에 복사했습니다",
+    "danbooruNoTags": "선택한 태그가 없습니다",
+    "danbooruCopyFailed": "프롬프트 복사 실패",
     "extractCharacters": "캐릭터 추출",
     "minimumCount": "내장 태그 DB 최소 게시물 수",
     "extractGender": "대표 이미지에서 성별 추출",

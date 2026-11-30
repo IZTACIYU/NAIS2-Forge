@@ -152,7 +152,11 @@ export function useShortcuts() {
                             return
                         }
 
-                        if (location.pathname === '/') {
+                        if (location.pathname === '/' || location.pathname === '/web') {
+                            // WebView keystrokes are handled by its native child view. When the
+                            // app view receives the shortcut on /web, don't steal it from an
+                            // editable app control such as the address bar.
+                            if (location.pathname === '/web' && shouldIgnoreGlobalNavigation(e)) return
                             e.preventDefault()
                             if (isGenerating) {
                                 cancelGeneration()

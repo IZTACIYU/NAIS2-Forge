@@ -76,6 +76,29 @@ function readDanbooruTagCategories(value: unknown): DanbooruTagCategories {
     ) as DanbooruTagCategories
 }
 
+async function writeClipboardText(text: string) {
+    try {
+        await navigator.clipboard.writeText(text)
+        return
+    } catch {
+        const previousFocus = document.activeElement
+        const input = document.createElement('textarea')
+        input.value = text
+        input.style.cssText = 'position:fixed;opacity:0'
+        document.body.append(input)
+        input.focus()
+        input.select()
+        let copied = false
+        try {
+            copied = document.execCommand('copy')
+        } finally {
+            input.remove()
+            if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
+        }
+        if (!copied) throw new Error('Clipboard write was denied')
+    }
+}
+
 export default function WebView() {
     const { t } = useTranslation()
     const [url, setUrl] = useState('https://hijiribe.donmai.us')
@@ -409,12 +432,24 @@ export default function WebView() {
     const copyDanbooruTags = useCallback(async () => {
         if (!isDanbooruPage) return
         try {
-            await invoke('copy_danbooru_tags', { categories: danbooruTagCategories })
+            const text = await invoke<string>('read_danbooru_prompt_tags', { categories: danbooruTagCategories })
+            if (!text) {
+                toast({ title: t('web.danbooruNoTags') })
+                return
+            }
+            await writeClipboardText(text)
+            toast({ title: t('web.danbooruTagsCopied'), variant: 'success' })
         } catch (error) {
             console.error('Failed to copy Danbooru tags:', error)
-            void refreshDanbooruPage()
+            const details = String(error)
+            try {
+                await invoke('log_danbooru_prompt_copy_failure', { error: details })
+            } catch (logError) {
+                console.error('Failed to write Danbooru copy diagnostic:', logError)
+            }
+            toast({ title: t('web.danbooruCopyFailed'), description: details, variant: 'destructive' })
         }
-    }, [danbooruTagCategories, isDanbooruPage, refreshDanbooruPage])
+    }, [danbooruTagCategories, isDanbooruPage, t])
 
     const extractCharacters = async () => {
         if (extracting || !isDanbooruPage) return

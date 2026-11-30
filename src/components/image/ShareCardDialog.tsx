@@ -75,9 +75,14 @@ async function createCard(): Promise<{ png: string; fields: ShareCardFields }> {
         inpainting: state.inpaintingPrompt,
     }
     const params = await buildGenerationRequest({
-        positiveParts: [state.basePrompt, state.i2iMode === 'inpaint' ? state.inpaintingPrompt : '', state.additionalPrompt, state.detailPrompt]
+        positiveParts: [
+            state.promptPartEnabled.base ? state.basePrompt : '',
+            state.i2iMode === 'inpaint' ? state.inpaintingPrompt : '',
+            state.promptPartEnabled.additional ? state.additionalPrompt : '',
+            state.promptPartEnabled.detail ? state.detailPrompt : '',
+        ]
             .map(value => ({ value })),
-        negativeParts: [{ value: state.negativePrompt }],
+        negativeParts: [{ value: state.promptPartEnabled.negative ? state.negativePrompt : '' }],
         characterInputs: characterState.characters.filter(character => character.enabled)
             .slice(0, capabilities.maxCharacterPrompts).map(character => ({ character })),
         characterPromptLayoutEnabled: settings.expertCharacterPromptLayoutEnabled,

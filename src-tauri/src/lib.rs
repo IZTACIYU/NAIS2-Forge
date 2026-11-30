@@ -1982,31 +1982,40 @@ fn is_danbooru_url(url: &Url) -> bool {
         || url.host_str().is_some_and(|host| host.ends_with(".donmai.us"))
 }
 
+fn is_danbooru_read_reply_url(url: &Url) -> bool {
+    if cfg!(any(target_os = "windows", target_os = "android")) {
+        url.scheme() == "https" && url.host_str() == Some("danbooru-reader.localhost")
+    } else {
+        url.scheme() == "danbooru-reader" && url.host_str() == Some("localhost")
+    }
+}
+
 fn build_danbooru_copy_script(categories: &DanbooruTagCategories) -> String {
     let categories = serde_json::to_string(categories).expect("Danbooru category flags are serializable");
-    format!(r#"(() => {{
+    format!(r#"(async (expectedUrl, origin, replyUrl) => {{
         const categories = {categories};
         const types = {{ artist: 1, copyright: 3, characters: 4, general: 0, meta: 5 }};
-        const text = Object.entries(types)
-            .filter(([category]) => categories[category])
-            .map(([, type]) => Array.from(document.querySelectorAll(`li[data-tag-name].tag-type-${{type}}`))
-                .map((tag) => tag.getAttribute('data-tag-name'))
+        let result;
+        try {{
+            if (location.origin !== origin || location.href !== expectedUrl) {{
+                throw new Error('Danbooru page changed before reading tags');
+            }}
+            const text = Object.entries(types)
+                .filter(([category]) => categories[category])
+                .map(([, type]) => Array.from(document.querySelectorAll(`li[data-tag-name].tag-type-${{type}}`))
+                    .map((tag) => tag.getAttribute('data-tag-name'))
+                    .filter(Boolean)
+                    .join(', '))
                 .filter(Boolean)
-                .join(', '))
-            .filter(Boolean)
-            .join('\n');
-        if (!text) return;
-        const fallback = () => {{
-            const input = document.createElement('textarea');
-            input.value = text;
-            input.style.cssText = 'position:fixed;opacity:0';
-            document.body.append(input);
-            input.select();
-            try {{ document.execCommand('copy'); }} finally {{ input.remove(); }}
-        }};
-        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(fallback);
-        else fallback();
-    }})();"#)
+                .join('\n');
+            result = {{ url: location.href, text }};
+        }} catch (error) {{
+            result = {{ error: String(error) }};
+        }}
+        const reply = new URL(replyUrl);
+        reply.searchParams.set('payload', JSON.stringify(result));
+        location.assign(reply.href);
+    }})"#)
 }
 
 // Store for tracking embedded webviews
@@ -2039,10 +2048,24 @@ async fn open_embedded_browser(
     let window = app.get_window("main").ok_or("Main window not found")?;
 
     // Create a WebviewBuilder for the embedded browser
+    let navigation_app = app.clone();
     let webview_builder = tauri::webview::WebviewBuilder::new(
         "embedded_browser",
         tauri::WebviewUrl::External(parsed_url),
-    ).use_https_scheme(true);
+    )
+    .use_https_scheme(true)
+    .on_navigation(move |target_url| {
+        if !is_danbooru_read_reply_url(target_url) {
+            return true;
+        }
+        if let Some(current_url) = navigation_app
+            .get_webview("embedded_browser")
+            .and_then(|webview| webview.url().ok())
+        {
+            let _ = receive_danbooru_read("embedded_browser", &current_url, target_url);
+        }
+        false
+    });
 
     // Add as child webview within the main window
     window
@@ -2147,18 +2170,65 @@ async fn is_danbooru_browser_page(app: AppHandle) -> bool {
 }
 
 #[tauri::command]
-async fn copy_danbooru_tags(
+async fn read_danbooru_prompt_tags(
     app: AppHandle,
     categories: DanbooruTagCategories,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let webview = app.get_webview("embedded_browser").ok_or("Embedded browser is not open")?;
     let url = webview.url().map_err(|error| format!("Failed to read browser URL: {error}"))?;
-    if !is_danbooru_url(&url) {
-        return Err("Danbooru tag copying is only available on donmai.us pages".to_string());
+    if !is_danbooru_url(&url) || url.scheme() != "https" {
+        return Err("Danbooru tags can only be read from HTTPS donmai.us pages".to_string());
     }
-    webview
-        .eval(build_danbooru_copy_script(&categories))
-        .map_err(|error| format!("Failed to copy Danbooru tags: {error}"))
+    let id = DANBOORU_READ_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let origin = url.origin().ascii_serialization();
+    DANBOORU_READS.lock().map_err(|error| error.to_string())?
+        .insert(id.clone(), PendingDanbooruRead { origin: origin.clone(), sender });
+    let reply_url = if cfg!(any(target_os = "windows", target_os = "android")) {
+        format!("https://danbooru-reader.localhost/{id}")
+    } else {
+        format!("danbooru-reader://localhost/{id}")
+    };
+    let script = format!("{}({}, {}, {});", build_danbooru_copy_script(&categories),
+        serde_json::to_string(url.as_str()).unwrap(),
+        serde_json::to_string(&origin).unwrap(), serde_json::to_string(&reply_url).unwrap());
+    let result = match webview.eval(script) {
+        Ok(()) => tokio::time::timeout(std::time::Duration::from_secs(10), receiver).await
+            .map_err(|_| "Reading Danbooru tags timed out; keep the page open".to_string())
+            .and_then(|value| value.map_err(|error| error.to_string())),
+        Err(error) => Err(error.to_string()),
+    };
+    DANBOORU_READS.lock().map_err(|error| error.to_string())?.remove(&id);
+    let value = result?;
+    if let Some(error) = value.get("error").and_then(|error| error.as_str()) {
+        return Err(error.into());
+    }
+    let returned_url = value.get("url").and_then(|value| value.as_str()).ok_or("Missing page URL")?;
+    if returned_url != url.as_str() {
+        return Err("Danbooru page changed while reading tags".into());
+    }
+    let text = value.get("text").and_then(|value| value.as_str()).ok_or("Missing Danbooru tags")?;
+    if text.len() > 4 * 1024 * 1024 {
+        return Err("Danbooru tags are too large".into());
+    }
+    Ok(text.to_string())
+}
+
+#[tauri::command]
+async fn log_danbooru_prompt_copy_failure(app: AppHandle, error: String) -> Result<(), String> {
+    let url = app.get_webview("embedded_browser")
+        .and_then(|webview| webview.url().ok())
+        .ok_or("Embedded browser is not open")?;
+    if !is_danbooru_url(&url) || url.scheme() != "https" {
+        return Err("Danbooru copy diagnostics are only enabled on HTTPS donmai.us pages".into());
+    }
+    let message = error.chars()
+        .filter(|character| !character.is_control())
+        .take(2048)
+        .collect::<String>();
+    // TEMP: remove after the navigation bridge is confirmed in the debug app.
+    log::error!("[Danbooru prompt copy TEMP] {message}");
+    Ok(())
 }
 
 fn is_danbooru_read_url(current: &Url, target: &Url) -> bool {
@@ -2176,19 +2246,41 @@ static DANBOORU_READS: std::sync::LazyLock<Mutex<HashMap<String, PendingDanbooru
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 static DANBOORU_READ_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-fn receive_danbooru_read(webview: &str, request: &tauri::http::Request<Vec<u8>>) -> u16 {
-    if webview != "embedded_browser" || request.method() != "POST" || request.body().len() > 8 * 1024 * 1024 {
-        return 403;
+fn receive_danbooru_read(webview: &str, current: &Url, target: &Url) -> bool {
+    if webview != "embedded_browser" || !is_danbooru_read_reply_url(target) {
+        return false;
     }
-    let id = request.uri().path().trim_start_matches('/');
-    let Ok(mut pending) = DANBOORU_READS.lock() else { return 500; };
-    let Some(read) = pending.get(id) else { return 404; };
-    if request.headers().get("Origin").and_then(|value| value.to_str().ok()) != Some(read.origin.as_str()) {
-        return 403;
+    let id = target.path().strip_prefix('/').unwrap_or_default();
+    if id.is_empty() || id.contains('/') {
+        return true;
     }
-    let Ok(value) = serde_json::from_slice(request.body()) else { return 400; };
-    if let Some(read) = pending.remove(id) { let _ = read.sender.send(value); }
-    204
+
+    let Ok(mut pending) = DANBOORU_READS.lock() else { return true; };
+    let Some(expected_origin) = pending.get(id).map(|read| read.origin.clone()) else {
+        return true;
+    };
+    let payload = target.query_pairs()
+        .find(|(key, _)| key == "payload")
+        .map(|(_, value)| value.into_owned());
+    let value = if !is_danbooru_url(current)
+        || current.scheme() != "https"
+        || current.origin().ascii_serialization() != expected_origin
+    {
+        serde_json::json!({ "error": "Danbooru page changed before returning data" })
+    } else {
+        match payload {
+            Some(payload) if payload.len() <= 8 * 1024 * 1024 => {
+                serde_json::from_str(&payload)
+                    .unwrap_or_else(|_| serde_json::json!({ "error": "Invalid Danbooru response" }))
+            }
+            Some(_) => serde_json::json!({ "error": "Danbooru response is too large" }),
+            None => serde_json::json!({ "error": "Missing Danbooru response" }),
+        }
+    };
+    if let Some(read) = pending.remove(id) {
+        let _ = read.sender.send(value);
+    }
+    true
 }
 
 #[tauri::command]
@@ -2240,19 +2332,47 @@ mod embedded_browser_tests {
     use super::*;
 
     #[test]
-    fn browser_read_reply_is_origin_bound_and_consumed_once() {
+    fn browser_read_navigation_reply_is_origin_bound_and_consumed_once() {
         let (sender, mut receiver) = tokio::sync::oneshot::channel();
         DANBOORU_READS.lock().unwrap().insert("test-reply".into(), PendingDanbooruRead {
             origin: "https://danbooru.donmai.us".into(), sender,
         });
-        let request = |origin: &str| tauri::http::Request::builder()
-            .method("POST").uri("https://danbooru-reader.localhost/test-reply")
-            .header("Origin", origin).body(br#"{"html":"test"}"#.to_vec()).unwrap();
-        assert_eq!(receive_danbooru_read("main", &request("https://danbooru.donmai.us")), 403);
-        assert_eq!(receive_danbooru_read("embedded_browser", &request("https://example.com")), 403);
-        assert_eq!(receive_danbooru_read("embedded_browser", &request("https://danbooru.donmai.us")), 204);
+        let current = Url::parse("https://danbooru.donmai.us/posts/1").unwrap();
+        let payload = serde_json::json!({ "html": "test" }).to_string();
+        let mut reply = Url::parse(if cfg!(any(target_os = "windows", target_os = "android")) {
+            "https://danbooru-reader.localhost/test-reply"
+        } else {
+            "danbooru-reader://localhost/test-reply"
+        }).unwrap();
+        reply.query_pairs_mut().append_pair("payload", &payload);
+        assert!(is_danbooru_read_reply_url(&reply));
+        assert!(receive_danbooru_read("embedded_browser", &current, &reply));
         assert_eq!(receiver.try_recv().unwrap()["html"], "test");
-        assert_eq!(receive_danbooru_read("embedded_browser", &request("https://danbooru.donmai.us")), 404);
+        assert!(!DANBOORU_READS.lock().unwrap().contains_key("test-reply"));
+        assert!(receive_danbooru_read("embedded_browser", &current, &reply));
+        assert!(!receive_danbooru_read("main", &current, &reply));
+    }
+
+    #[test]
+    fn browser_read_navigation_rejects_a_changed_origin() {
+        let (sender, mut receiver) = tokio::sync::oneshot::channel();
+        DANBOORU_READS.lock().unwrap().insert("changed-origin-test".into(), PendingDanbooruRead {
+            origin: "https://shima.donmai.us".into(), sender,
+        });
+        let current = Url::parse("https://hijiribe.donmai.us/posts/1").unwrap();
+        let payload = serde_json::json!({ "url": current.as_str(), "text": "forged" }).to_string();
+        let mut reply = Url::parse(if cfg!(any(target_os = "windows", target_os = "android")) {
+            "https://danbooru-reader.localhost/changed-origin-test"
+        } else {
+            "danbooru-reader://localhost/changed-origin-test"
+        }).unwrap();
+        reply.query_pairs_mut().append_pair("payload", &payload);
+
+        assert!(receive_danbooru_read("embedded_browser", &current, &reply));
+        assert_eq!(
+            receiver.try_recv().unwrap()["error"],
+            "Danbooru page changed before returning data"
+        );
     }
 
     #[test]
@@ -2286,6 +2406,7 @@ mod embedded_browser_tests {
         assert!(script.contains("getAttribute('data-tag-name')"));
         assert!(script.contains("join(', ')"));
         assert!(script.contains("join('\\n')"));
+        assert!(script.contains("location.assign(reply.href)"));
     }
 }
 
@@ -2305,15 +2426,6 @@ pub fn run() {
     }
 
     builder
-        .register_uri_scheme_protocol("danbooru-reader", |context, request| {
-            let origin = request.headers().get("Origin").cloned();
-            let status = receive_danbooru_read(context.webview_label(), &request);
-            let mut response = tauri::http::Response::builder().status(status);
-            if status == 204 {
-                if let Some(origin) = origin { response = response.header("Access-Control-Allow-Origin", origin); }
-            }
-            response.body(Vec::<u8>::new()).unwrap()
-        })
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
@@ -2338,7 +2450,8 @@ pub fn run() {
             is_browser_open,
             zoom_embedded_browser,
             is_danbooru_browser_page,
-            copy_danbooru_tags,
+            read_danbooru_prompt_tags,
+            log_danbooru_prompt_copy_failure,
             read_danbooru_page,
             r2_list_objects,
             r2_put_object,

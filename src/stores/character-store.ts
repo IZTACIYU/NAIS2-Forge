@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { indexedDBStorage } from '@/lib/indexed-db'
 import { saveReferenceImage, loadReferenceImage, deleteReferenceImage, saveEncodedVibe, loadEncodedVibe } from '@/lib/image-utils'
+import { moveFolderByDrop, moveFolderToRoot, type FolderDropPlacement } from '@/lib/folder-tree'
 import { invoke } from '@tauri-apps/api/core'
 
 // 참조 레퍼런스 타입 (NovelAI 2026년 2월 업데이트)
@@ -13,6 +14,7 @@ export interface ReferenceFolder {
     name: string
     mode: ReferenceMode
     colorIndex?: number
+    parentId?: string
 }
 
 export interface ReferenceImage {
@@ -49,11 +51,13 @@ interface CharacterState {
     updateVibeImage: (id: string, updates: Partial<ReferenceImage>) => void
     removeVibeImage: (id: string) => void
 
-    addReferenceFolder: (mode: ReferenceMode, name: string) => string
+    addReferenceFolder: (mode: ReferenceMode, name: string, parentId?: string) => string
     renameReferenceFolder: (id: string, name: string) => void
     setReferenceFolderColor: (id: string, colorIndex: number) => void
     removeReferenceFolder: (id: string) => void
     reorderReferenceFolders: (mode: ReferenceMode, activeId: string, overId: string) => void
+    dropReferenceFolder: (mode: ReferenceMode, id: string, targetId: string, placement: FolderDropPlacement) => void
+    dropReferenceFolderToRoot: (mode: ReferenceMode, id: string) => void
     moveReferenceImage: (mode: ReferenceMode, imageId: string, folderId?: string, beforeImageId?: string) => void
     disableAllReferenceImages: (mode: ReferenceMode) => void
 
@@ -271,9 +275,19 @@ export const useCharacterStore = create<CharacterState>()(
                 }))
             },
 
-            addReferenceFolder: (mode, name) => {
+            addReferenceFolder: (mode, name, parentId) => {
                 const id = `reference-folder-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-                set(state => ({ referenceFolders: [...state.referenceFolders, { id, name, mode, colorIndex: 0 }] }))
+                set(state => ({
+                    referenceFolders: [...state.referenceFolders, {
+                        id,
+                        name,
+                        mode,
+                        colorIndex: 0,
+                        parentId: parentId && state.referenceFolders.some(folder => folder.id === parentId && folder.mode === mode)
+                            ? parentId
+                            : undefined,
+                    }],
+                }))
                 return id
             },
 
@@ -285,15 +299,24 @@ export const useCharacterStore = create<CharacterState>()(
                 referenceFolders: state.referenceFolders.map(folder => folder.id === id ? { ...folder, colorIndex } : folder),
             })),
 
-            removeReferenceFolder: (id) => set(state => ({
-                referenceFolders: state.referenceFolders.filter(folder => folder.id !== id),
-                characterImages: state.characterImages.map(image => image.folderId === id ? { ...image, folderId: undefined } : image),
-                vibeImages: state.vibeImages.map(image => image.folderId === id ? { ...image, folderId: undefined } : image),
-            })),
+            removeReferenceFolder: (id) => set(state => {
+                const removed = state.referenceFolders.find(folder => folder.id === id)
+                if (!removed) return state
+                return {
+                    referenceFolders: state.referenceFolders
+                        .filter(folder => folder.id !== id)
+                        .map(folder => folder.parentId === id ? { ...folder, parentId: removed.parentId } : folder),
+                    characterImages: state.characterImages.map(image => image.folderId === id ? { ...image, folderId: undefined } : image),
+                    vibeImages: state.vibeImages.map(image => image.folderId === id ? { ...image, folderId: undefined } : image),
+                }
+            }),
 
             reorderReferenceFolders: (mode, activeId, overId) => set(state => {
                 if (activeId === overId) return state
-                const modeFolders = state.referenceFolders.filter(folder => folder.mode === mode)
+                const active = state.referenceFolders.find(folder => folder.id === activeId && folder.mode === mode)
+                const over = state.referenceFolders.find(folder => folder.id === overId && folder.mode === mode)
+                if (!active || !over || active.parentId !== over.parentId) return state
+                const modeFolders = state.referenceFolders.filter(folder => folder.mode === mode && folder.parentId === active.parentId)
                 const from = modeFolders.findIndex(folder => folder.id === activeId)
                 const to = modeFolders.findIndex(folder => folder.id === overId)
                 if (from < 0 || to < 0) return state
@@ -302,8 +325,26 @@ export const useCharacterStore = create<CharacterState>()(
                 reordered.splice(to, 0, moved)
                 let index = 0
                 return {
-                    referenceFolders: state.referenceFolders.map(folder => folder.mode === mode ? reordered[index++] : folder),
+                    referenceFolders: state.referenceFolders.map(folder =>
+                        folder.mode === mode && folder.parentId === active.parentId ? reordered[index++] : folder,
+                    ),
                 }
+            }),
+
+            dropReferenceFolder: (mode, id, targetId, placement) => set(state => {
+                const modeFolders = state.referenceFolders.filter(folder => folder.mode === mode)
+                const folders = moveFolderByDrop(modeFolders, id, targetId, placement)
+                if (folders === modeFolders) return state
+                let index = 0
+                return { referenceFolders: state.referenceFolders.map(folder => folder.mode === mode ? folders[index++] : folder) }
+            }),
+
+            dropReferenceFolderToRoot: (mode, id) => set(state => {
+                const modeFolders = state.referenceFolders.filter(folder => folder.mode === mode)
+                const folders = moveFolderToRoot(modeFolders, id)
+                if (folders === modeFolders) return state
+                let index = 0
+                return { referenceFolders: state.referenceFolders.map(folder => folder.mode === mode ? folders[index++] : folder) }
             }),
 
             moveReferenceImage: (mode, imageId, folderId, beforeImageId) => set(state => {

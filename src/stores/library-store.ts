@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { createNativeDeferredJSONStorage } from '@/lib/indexed-db'
+import { moveFolderByDrop, moveFolderToRoot, type FolderDropPlacement } from '@/lib/folder-tree'
 
 export interface LibraryItem {
     id: string
@@ -275,6 +276,8 @@ interface LibraryState {
     deleteFolder: (id: string) => void
     moveFolder: (id: string, parentId?: string) => void
     reorderFolder: (id: string, direction: 'up' | 'down') => void
+    dropFolder: (id: string, targetId: string, placement: FolderDropPlacement) => void
+    dropFolderToRoot: (id: string) => void
     toggleFolderCollapsed: (id: string) => void
     moveItemToFolder: (itemId: string, folderId?: string) => void
 }
@@ -521,6 +524,16 @@ export const useLibraryStore = create<LibraryState>()(
                         : candidate
                     )
                 }
+            }),
+
+            dropFolder: (id, targetId, placement) => set(state => {
+                const folders = moveFolderByDrop(state.folders, id, targetId, placement)
+                return folders === state.folders ? state : { folders }
+            }),
+
+            dropFolderToRoot: id => set(state => {
+                const folders = moveFolderToRoot(state.folders, id)
+                return folders === state.folders ? state : { folders }
             }),
 
             reorderFolder: (id, direction) => set(state => {

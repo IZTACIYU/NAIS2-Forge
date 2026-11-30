@@ -46,6 +46,9 @@ export interface InpaintComparisonData {
 
 export { AVAILABLE_MODELS }
 
+type PromptPartId = 'base' | 'additional' | 'detail' | 'negative'
+type PromptPartEnabled = Record<PromptPartId, boolean>
+
 interface GenerationState {
     // Prompt fields
     basePrompt: string
@@ -53,6 +56,8 @@ interface GenerationState {
     detailPrompt: string
     negativePrompt: string
     inpaintingPrompt: string
+    // Runtime-only inclusion controls; intentionally excluded from persistence.
+    promptPartEnabled: PromptPartEnabled
 
     // Model selection
     model: string
@@ -120,6 +125,7 @@ interface GenerationState {
     setDetailPrompt: (prompt: string) => void
     setNegativePrompt: (prompt: string) => void
     setInpaintingPrompt: (prompt: string) => void
+    setPromptPartEnabled: (part: PromptPartId, enabled: boolean) => void
 
     setModel: (model: string) => void
     setSteps: (steps: number) => void
@@ -212,6 +218,7 @@ export const useGenerationStore = create<GenerationState>()(
             detailPrompt: '',
             negativePrompt: '',
             inpaintingPrompt: '',
+            promptPartEnabled: { base: true, additional: true, detail: true, negative: true },
 
             model: INITIAL_MODEL,
             ...INITIAL_MODEL_OPTIONS,
@@ -250,6 +257,9 @@ export const useGenerationStore = create<GenerationState>()(
             setDetailPrompt: (prompt) => set({ detailPrompt: prompt }),
             setNegativePrompt: (prompt) => set({ negativePrompt: prompt }),
             setInpaintingPrompt: (prompt) => set({ inpaintingPrompt: prompt }),
+            setPromptPartEnabled: (part, enabled) => set(state => ({
+                promptPartEnabled: { ...state.promptPartEnabled, [part]: enabled },
+            })),
 
             setModel: (model) => {
                 useCharacterPromptStore.getState().setActiveCharacterLimit(
@@ -379,6 +389,7 @@ export const useGenerationStore = create<GenerationState>()(
                 const requestState = options?.settings ? { ...get(), ...options.settings } : get()
                 const {
                     basePrompt, additionalPrompt, detailPrompt, negativePrompt, inpaintingPrompt,
+                    promptPartEnabled,
                     model, steps, cfgScale, cfgRescale, sampler, scheduler, smea, smeaDyn, variety,
                     selectedResolution, batchCount: savedBatchCount, lastGenerationTime,
                     sourceImage, strength, noise, mask, i2iMode: savedI2IMode
@@ -526,12 +537,12 @@ export const useGenerationStore = create<GenerationState>()(
                         const generationParams = await buildGenerationRequest({
                             fragmentResolver: options?.workspace?.fragmentResolver,
                             positiveParts: [
-                                { value: basePrompt },
+                                { value: promptPartEnabled.base ? basePrompt : '' },
                                 { value: i2iMode === 'inpaint' ? inpaintingPrompt : '' },
-                                { value: additionalPrompt },
-                                { value: detailPrompt },
+                                { value: promptPartEnabled.additional ? additionalPrompt : '' },
+                                { value: promptPartEnabled.detail ? detailPrompt : '' },
                             ],
-                            negativeParts: [{ value: negativePrompt }],
+                            negativeParts: [{ value: promptPartEnabled.negative ? negativePrompt : '' }],
                             characterInputs: characterPromptsForGeneration.map(character => ({ character })),
                             characterPromptLayoutEnabled: expertCharacterPromptLayoutEnabled,
                             characterPositionEnabled: options?.workspace?.positionEnabled ?? positionEnabled,

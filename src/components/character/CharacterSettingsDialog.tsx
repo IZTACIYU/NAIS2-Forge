@@ -4,6 +4,7 @@ import {
     DragOverlay,
     PointerSensor,
     pointerWithin,
+    useDraggable,
     useDroppable,
     useSensor,
     useSensors,
@@ -107,6 +108,22 @@ interface SortableImageCardProps {
     onCopy: () => void
     onUpdate: (updates: Partial<ReferenceImage>) => void
     onRemove: () => void
+}
+
+function getFolderDropPlacement(event: DragEndEvent): 'inside' | 'before' | 'after' {
+    const over = event.over
+    if (!over || over.rect.height <= 0) return 'inside'
+    const startY = 'clientY' in event.activatorEvent
+        ? Number((event.activatorEvent as MouseEvent).clientY)
+        : null
+    const translated = event.active.rect.current.translated
+    const pointerY = startY !== null
+        ? startY + event.delta.y
+        : translated ? translated.top + translated.height / 2 : over.rect.top + over.rect.height / 2
+    const relativeY = (pointerY - over.rect.top) / over.rect.height
+    if (relativeY < 0.25) return 'before'
+    if (relativeY > 0.75) return 'after'
+    return 'inside'
 }
 
 function SafeSlider({ value, onValueCommit, label, max = 1 }: { value: number; onValueCommit: (value: number) => void; label: string; max?: number }) {
@@ -304,6 +321,8 @@ function FolderSection({
     onSetColor,
     onDownload,
     onRemove,
+    onCreateSubfolder,
+    children,
     renderImage,
 }: {
     folder: ReferenceFolder
@@ -319,12 +338,22 @@ function FolderSection({
     onSetColor: (colorIndex: number) => void
     onDownload: () => void
     onRemove: () => void
+    onCreateSubfolder: () => void
+    children: React.ReactNode
     renderImage: (image: ReferenceImage) => React.ReactNode
 }) {
     const { t } = useTranslation()
-    const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
-        id: `folder:${folder.id}`,
+    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+        id: `folder-drag:${folder.id}`,
         data: { type: 'folder', folderId: folder.id },
+    })
+    const { setNodeRef: setDropNodeRef, isOver } = useDroppable({
+        id: `folder-drop:${folder.id}`,
+        data: { type: 'folder', folderId: folder.id },
+    })
+    const { setNodeRef: setImageDropNodeRef } = useDroppable({
+        id: `folder-images:${folder.id}`,
+        data: { type: 'folder-image-drop', folderId: folder.id },
     })
 
     const folderColor = FOLDER_COLORS[(folder.colorIndex ?? 0) % FOLDER_COLORS.length]
@@ -332,13 +361,13 @@ function FolderSection({
     return (
         <section
             ref={setNodeRef}
-            style={{ transform: CSS.Transform.toString(transform), transition }}
+            style={{ transform: CSS.Transform.toString(transform) }}
             className={cn('overflow-hidden rounded-lg border border-border/70 bg-background/20', isOver && 'border-primary bg-primary/5', isDragging && 'opacity-35')}
         >
             <ContextMenu>
                 <ContextMenuTrigger asChild>
-                    <div className="flex h-10 items-center gap-1.5 border-b border-border/50 px-1.5">
-                <button type="button" className="flex h-7 w-6 shrink-0 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing" {...attributes} {...listeners}>
+                    <div ref={setDropNodeRef} className="flex h-10 items-center gap-1.5 border-b border-border/50 px-1.5">
+                <button type="button" className="flex h-7 w-6 shrink-0 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing" aria-label={t('characterDialog.dragFolder')} {...attributes} {...listeners}>
                     <GripVertical className="h-4 w-4" />
                 </button>
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={onToggle}>
@@ -373,6 +402,10 @@ function FolderSection({
                         <Pencil className="mr-2 h-4 w-4" />
                         {t('common.rename')}
                     </ContextMenuItem>
+                    <ContextMenuItem onClick={onCreateSubfolder}>
+                        <FolderPlus className="mr-2 h-4 w-4" />
+                        {t('characterDialog.addSubfolder')}
+                    </ContextMenuItem>
                     <FolderColorContextMenu
                         label={t('characterDialog.changeFolderColor')}
                         selectedIndex={folder.colorIndex}
@@ -386,10 +419,13 @@ function FolderSection({
             </ContextMenu>
             {!collapsed && (
                 <div className="min-h-12 space-y-2 p-2">
-                    <SortableContext items={images.map(image => `image:${image.id}`)} strategy={verticalListSortingStrategy}>
-                        {images.map(renderImage)}
-                    </SortableContext>
-                    {images.length === 0 && <div className="rounded-md border border-dashed py-4 text-center text-xs text-muted-foreground">{t('characterDialog.dropIntoFolder')}</div>}
+                    <div ref={setImageDropNodeRef} className="space-y-2">
+                        <SortableContext items={images.map(image => `image:${image.id}`)} strategy={verticalListSortingStrategy}>
+                            {images.map(renderImage)}
+                        </SortableContext>
+                        {images.length === 0 && <div className="rounded-md border border-dashed py-4 text-center text-xs text-muted-foreground">{t('characterDialog.dropIntoFolder')}</div>}
+                    </div>
+                    {children && <div className="space-y-2 border-l border-border/60 pl-2">{children}</div>}
                 </div>
             )}
         </section>
@@ -429,12 +465,14 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
     const renameLegacyFolder = useCharacterStore(state => state.renameReferenceFolder)
     const setLegacyFolderColor = useCharacterStore(state => state.setReferenceFolderColor)
     const removeLegacyFolder = useCharacterStore(state => state.removeReferenceFolder)
-    const reorderLegacyFolders = useCharacterStore(state => state.reorderReferenceFolders)
+    const dropLegacyFolder = useCharacterStore(state => state.dropReferenceFolder)
+    const dropLegacyFolderToRoot = useCharacterStore(state => state.dropReferenceFolderToRoot)
     const addV5Folder = useV5ReferenceFolderStore(state => state.addReferenceFolder)
     const renameV5Folder = useV5ReferenceFolderStore(state => state.renameReferenceFolder)
     const setV5FolderColor = useV5ReferenceFolderStore(state => state.setReferenceFolderColor)
     const removeV5Folder = useV5ReferenceFolderStore(state => state.removeReferenceFolder)
-    const reorderV5Folders = useV5ReferenceFolderStore(state => state.reorderReferenceFolders)
+    const dropV5Folder = useV5ReferenceFolderStore(state => state.dropReferenceFolder)
+    const dropV5FolderToRoot = useV5ReferenceFolderStore(state => state.dropReferenceFolderToRoot)
     const moveImage = useCharacterStore(state => state.moveReferenceImage)
     const disableAll = useCharacterStore(state => state.disableAllReferenceImages)
     const ensureHighQualityThumbnails = useCharacterStore(state => state.ensureHighQualityThumbnails)
@@ -454,8 +492,11 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
     const [search, setSearch] = useState('')
     const [creatingFolder, setCreatingFolder] = useState(false)
     const [newFolderName, setNewFolderName] = useState('')
+    const [newFolderParentId, setNewFolderParentId] = useState<string | null>(null)
+    const [activeDragType, setActiveDragType] = useState<'image' | 'folder' | null>(null)
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
     const { setNodeRef: setRootDropRef, isOver: rootIsOver } = useDroppable({ id: `root:${activeTab}`, data: { type: 'root' } })
+    const { setNodeRef: setFolderRootDropRef, isOver: folderRootIsOver } = useDroppable({ id: `folder-root:${activeTab}`, data: { type: 'folder-root' } })
 
     useEffect(() => {
         if (!open) return
@@ -534,19 +575,45 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
         return (image.name || '').toLocaleLowerCase().includes(normalizedSearch) || folderName.toLocaleLowerCase().includes(normalizedSearch)
     }), [allImages, folderById, normalizedSearch])
 
-    const visibleFolders = useMemo(() => modeFolders.filter(folder => {
-        if (!normalizedSearch) return true
-        if (folder.name.toLocaleLowerCase().includes(normalizedSearch)) return true
-        return visibleImages.some(image => image.folderId === folder.id)
-    }), [modeFolders, normalizedSearch, visibleImages])
+    const childrenByParent = useMemo(() => {
+        const children = new Map<string | undefined, ReferenceFolder[]>()
+        for (const folder of modeFolders) {
+            const parentId = folder.parentId && folderById.has(folder.parentId) ? folder.parentId : undefined
+            const siblings = children.get(parentId) || []
+            siblings.push(folder)
+            children.set(parentId, siblings)
+        }
+        return children
+    }, [folderById, modeFolders])
+
+    const visibleFolders = useMemo(() => {
+        if (!normalizedSearch) return modeFolders
+        const visibleIds = new Set<string>()
+        for (const folder of modeFolders) {
+            if (!folder.name.toLocaleLowerCase().includes(normalizedSearch)
+                && !visibleImages.some(image => image.folderId === folder.id)) continue
+            let current: ReferenceFolder | undefined = folder
+            while (current && !visibleIds.has(current.id)) {
+                visibleIds.add(current.id)
+                current = current.parentId ? folderById.get(current.parentId) : undefined
+            }
+        }
+        return modeFolders.filter(folder => visibleIds.has(folder.id))
+    }, [folderById, modeFolders, normalizedSearch, visibleImages])
 
     const unfiledImages = visibleImages.filter(image => !image.folderId || !folderById.has(image.folderId))
 
     const focusImage = (image: ReferenceImage) => {
         if (image.folderId) {
+            const ancestorIds = new Set<string>()
+            let folder = folderById.get(image.folderId)
+            while (folder && !ancestorIds.has(folder.id)) {
+                ancestorIds.add(folder.id)
+                folder = folder.parentId ? folderById.get(folder.parentId) : undefined
+            }
             setCollapsedFolderIds(current => {
                 const next = new Set(current)
-                next.delete(image.folderId!)
+                ancestorIds.forEach(id => next.delete(id))
                 return next
             })
         }
@@ -561,10 +628,16 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
     const commitFolderCreation = () => {
         const name = newFolderName.trim()
         if (name) {
-            if (isV5) addV5Folder(name)
-            else addLegacyFolder(activeTab, name)
+            if (isV5) addV5Folder(name, newFolderParentId || undefined)
+            else addLegacyFolder(activeTab, name, newFolderParentId || undefined)
+            if (newFolderParentId) setCollapsedFolderIds(current => {
+                const next = new Set(current)
+                next.delete(newFolderParentId)
+                return next
+            })
         }
         setNewFolderName('')
+        setNewFolderParentId(null)
         setCreatingFolder(false)
     }
 
@@ -625,21 +698,35 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
     const handleDragStart = (event: DragStartEvent) => {
         const data = event.active.data.current
         if (data?.type === 'image') {
+            setActiveDragType('image')
             const image = allImages.find(item => item.id === data.imageId)
             setActiveDragName(image?.name || t('characterDialog.unnamedImage'))
         } else if (data?.type === 'folder') {
+            setActiveDragType('folder')
             setActiveDragName(modeFolders.find(folder => folder.id === data.folderId)?.name || null)
         }
     }
 
     const handleDragEnd = (event: DragEndEvent) => {
         setActiveDragName(null)
+        setActiveDragType(null)
         const activeData = event.active.data.current
         const overData = event.over?.data.current
         if (!activeData || !overData || !event.over) return
         if (activeData.type === 'folder' && overData.type === 'folder') {
-            if (isV5) reorderV5Folders(activeData.folderId, overData.folderId)
-            else reorderLegacyFolders(activeTab, activeData.folderId, overData.folderId)
+            const placement = getFolderDropPlacement(event)
+            if (isV5) dropV5Folder(activeData.folderId, overData.folderId, placement)
+            else dropLegacyFolder(activeTab, activeData.folderId, overData.folderId, placement)
+            if (placement === 'inside') setCollapsedFolderIds(current => {
+                const next = new Set(current)
+                next.delete(overData.folderId)
+                return next
+            })
+            return
+        }
+        if (activeData.type === 'folder' && (overData.type === 'folder-root' || overData.type === 'root')) {
+            if (isV5) dropV5FolderToRoot(activeData.folderId)
+            else dropLegacyFolderToRoot(activeTab, activeData.folderId)
             return
         }
         if (activeData.type !== 'image') return
@@ -649,7 +736,7 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
                 if (activeTab === 'character' && isV5) moveV5Image(activeData.imageId, overImage.folderId, overImage.id)
                 else moveImage(activeTab, activeData.imageId, overImage.folderId, overImage.id)
             }
-        } else if (overData.type === 'folder') {
+        } else if (overData.type === 'folder' || overData.type === 'folder-image-drop') {
             if (activeTab === 'character' && isV5) moveV5Image(activeData.imageId, overData.folderId)
             else moveImage(activeTab, activeData.imageId, overData.folderId)
             setCollapsedFolderIds(current => {
@@ -705,6 +792,57 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
         )
     }
 
+    const visibleFolderIds = new Set(visibleFolders.map(folder => folder.id))
+    const renderedFolderIds = new Set<string>()
+    const renderFolder = (folder: ReferenceFolder): React.ReactNode => {
+        if (renderedFolderIds.has(folder.id)) return null
+        renderedFolderIds.add(folder.id)
+        const folderImages = visibleImages.filter(image => image.folderId === folder.id)
+        const childFolders = (childrenByParent.get(folder.id) || []).filter(child => visibleFolderIds.has(child.id))
+        return (
+            <FolderSection
+                key={folder.id}
+                folder={folder}
+                images={folderImages}
+                collapsed={!normalizedSearch && collapsedFolderIds.has(folder.id)}
+                editing={editingFolderId === folder.id}
+                editingName={editingName}
+                onEditingNameChange={setEditingName}
+                onToggle={() => toggleSetItem(setCollapsedFolderIds, folder.id)}
+                onStartRename={() => { setEditingName(folder.name); setEditingImageId(null); setEditingFolderId(folder.id) }}
+                onCommitRename={() => {
+                    const name = editingName.trim()
+                    if (name) {
+                        if (isV5) renameV5Folder(folder.id, name)
+                        else renameLegacyFolder(folder.id, name)
+                    }
+                    setEditingFolderId(null)
+                }}
+                onCancelRename={() => setEditingFolderId(null)}
+                onSetColor={colorIndex => {
+                    if (isV5) setV5FolderColor(folder.id, colorIndex)
+                    else setLegacyFolderColor(folder.id, colorIndex)
+                }}
+                onDownload={() => void handleFolderDownload(folder, folderImages)}
+                onRemove={() => handleFolderRemoval(folder.id)}
+                onCreateSubfolder={() => {
+                    setNewFolderParentId(folder.id)
+                    setNewFolderName('')
+                    setCreatingFolder(true)
+                }}
+                renderImage={renderImage}
+            >
+                {childFolders.length > 0 ? childFolders.map(renderFolder) : null}
+            </FolderSection>
+        )
+    }
+    const folderTree = (childrenByParent.get(undefined) || [])
+        .filter(folder => visibleFolderIds.has(folder.id))
+        .map(renderFolder)
+    for (const folder of visibleFolders) {
+        if (!renderedFolderIds.has(folder.id)) folderTree.push(renderFolder(folder))
+    }
+
     return (
         <div
             className={cn(
@@ -728,7 +866,7 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
                         <X className="h-4 w-4" />
                     </Button>
                 </div>
-                <Tabs value={activeTab} onValueChange={value => { setActiveTab(value as ReferenceMode); setSearch(''); setCreatingFolder(false) }}>
+                <Tabs value={activeTab} onValueChange={value => { setActiveTab(value as ReferenceMode); setSearch(''); setCreatingFolder(false); setNewFolderParentId(null) }}>
                     <TabsList className={cn('grid h-9 w-full rounded-none bg-transparent px-3', isV5 ? 'grid-cols-1' : 'grid-cols-2')}>
                         <TabsTrigger value="character" className="h-8 text-xs">{t('characterDialog.tabCharacter')} ({enabledCharacterCount})</TabsTrigger>
                         {!isV5 && <TabsTrigger value="vibe" className="h-8 text-xs">{t('characterDialog.tabVibe')} ({enabledVibeCount})</TabsTrigger>}
@@ -765,7 +903,7 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
                         <Input value={search} onChange={event => setSearch(event.target.value)} className="h-8 pl-8 text-xs" placeholder={t('characterDialog.searchPlaceholder')} />
                     </div>
                     <Tip content={t('characterDialog.createFolder')}>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setCreatingFolder(true)}><FolderPlus className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setNewFolderParentId(null); setNewFolderName(''); setCreatingFolder(true) }}><FolderPlus className="h-4 w-4" /></Button>
                     </Tip>
                     <Tip content={t('characterDialog.disableAll')}>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" disabled={enabledImages.length === 0} onClick={() => activeTab === 'character' && isV5 ? disableAllV5Images() : disableAll(activeTab)}><Power className="h-4 w-4" /></Button>
@@ -773,9 +911,9 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
                 </div>
                 {creatingFolder && (
                     <div className="flex items-center gap-1.5">
-                        <Input value={newFolderName} onChange={event => setNewFolderName(event.target.value)} className="h-8 text-xs" autoFocus placeholder={t('characterDialog.folderName')} onKeyDown={event => { if (event.key === 'Enter') commitFolderCreation(); if (event.key === 'Escape') setCreatingFolder(false) }} />
+                        <Input value={newFolderName} onChange={event => setNewFolderName(event.target.value)} className="h-8 text-xs" autoFocus placeholder={t(newFolderParentId ? 'characterDialog.subfolderName' : 'characterDialog.folderName')} onKeyDown={event => { if (event.key === 'Enter') commitFolderCreation(); if (event.key === 'Escape') { setCreatingFolder(false); setNewFolderParentId(null) } }} />
                         <Button size="icon" className="h-8 w-8" disabled={!newFolderName.trim()} onClick={commitFolderCreation}><Check className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setCreatingFolder(false); setNewFolderName('') }}><X className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setCreatingFolder(false); setNewFolderName(''); setNewFolderParentId(null) }}><X className="h-4 w-4" /></Button>
                     </div>
                 )}
             </div>
@@ -791,8 +929,13 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
                 </button>
                 <input ref={inputRef} type="file" multiple accept="image/*" className="hidden" onChange={handleInput} />
 
-                <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragCancel={() => setActiveDragName(null)} onDragEnd={handleDragEnd}>
+                <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragCancel={() => { setActiveDragName(null); setActiveDragType(null) }} onDragEnd={handleDragEnd}>
                     <div ref={setRootDropRef} className={cn('space-y-3 rounded-md transition-colors', rootIsOver && 'bg-primary/5')}>
+                        {activeDragType === 'folder' && (
+                            <div ref={setFolderRootDropRef} className={cn('flex h-9 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground transition-colors', folderRootIsOver && 'border-primary bg-primary/10 text-primary')}>
+                                {t('characterDialog.moveFolderToRoot')}
+                            </div>
+                        )}
                         {unfiledImages.length > 0 && (
                             <div className="space-y-2">
                                 <div className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground"><ImageIcon className="h-3.5 w-3.5" />{t('characterDialog.unfiled')}</div>
@@ -802,40 +945,7 @@ export function CharacterSettingsDialog({ open, onOpenChange }: CharacterSetting
                             </div>
                         )}
 
-                        <SortableContext items={visibleFolders.map(folder => `folder:${folder.id}`)} strategy={verticalListSortingStrategy}>
-                            {visibleFolders.map(folder => {
-                                const folderImages = visibleImages.filter(image => image.folderId === folder.id)
-                                return (
-                                    <FolderSection
-                                        key={folder.id}
-                                        folder={folder}
-                                        images={folderImages}
-                                        collapsed={collapsedFolderIds.has(folder.id)}
-                                        editing={editingFolderId === folder.id}
-                                        editingName={editingName}
-                                        onEditingNameChange={setEditingName}
-                                        onToggle={() => toggleSetItem(setCollapsedFolderIds, folder.id)}
-                                        onStartRename={() => { setEditingName(folder.name); setEditingImageId(null); setEditingFolderId(folder.id) }}
-                                        onCommitRename={() => {
-                                            const name = editingName.trim()
-                                            if (name) {
-                                                if (isV5) renameV5Folder(folder.id, name)
-                                                else renameLegacyFolder(folder.id, name)
-                                            }
-                                            setEditingFolderId(null)
-                                        }}
-                                        onCancelRename={() => setEditingFolderId(null)}
-                                        onSetColor={colorIndex => {
-                                            if (isV5) setV5FolderColor(folder.id, colorIndex)
-                                            else setLegacyFolderColor(folder.id, colorIndex)
-                                        }}
-                                        onDownload={() => void handleFolderDownload(folder, folderImages)}
-                                        onRemove={() => handleFolderRemoval(folder.id)}
-                                        renderImage={renderImage}
-                                    />
-                                )
-                            })}
-                        </SortableContext>
+                        {folderTree}
 
                         {allImages.length === 0 && modeFolders.length === 0 && (
                             <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">{t('characterDialog.noImages')}</div>

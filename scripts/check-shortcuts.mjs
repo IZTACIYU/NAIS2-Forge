@@ -74,6 +74,7 @@ const [shortcutStoreSource, shortcutHookSource, promptPanelSource, layoutSource,
 assert.match(shortcutStoreSource, /'action:copyDanbooruTags': \{ key: 'e', ctrl: true/)
 assert.match(shortcutHookSource, /COPY_DANBOORU_TAGS/)
 assert.match(shortcutHookSource, /location\.pathname !== '\/web' \|\| shouldIgnoreGlobalNavigation\(e\)/)
+assert.match(shortcutHookSource, /location\.pathname === '\/web' && shouldIgnoreGlobalNavigation\(e\)/)
 assert.match(shortcutHookSource, /isSceneReviewDialogOpen\(\).*GENERATE_SCENE_REVIEW/s)
 assert.match(promptPanelSource, /isSceneReviewDialogOpen\(\)/)
 assert.match(layoutSource, /isSceneReviewDialogOpen\(\)/)

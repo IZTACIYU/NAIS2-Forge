@@ -206,14 +206,14 @@ export async function generateSceneImage(options: {
     const params = await buildGenerationRequest({
         fragmentResolver: options.workspace?.fragmentResolver,
         positiveParts: [
-            { value: genState.basePrompt },
+            { value: genState.promptPartEnabled.base ? genState.basePrompt : '' },
             { value: genState.sourceImage && genState.mask && genState.i2iMode === 'inpaint' ? genState.inpaintingPrompt : '' },
-            { value: genState.additionalPrompt },
+            { value: genState.promptPartEnabled.additional ? genState.additionalPrompt : '' },
             { value: scene.scenePrompt },
-            { value: genState.detailPrompt },
+            { value: genState.promptPartEnabled.detail ? genState.detailPrompt : '' },
         ],
         negativeParts: [
-            { value: genState.negativePrompt },
+            { value: genState.promptPartEnabled.negative ? genState.negativePrompt : '' },
             { value: scene.sceneNegativePrompt || '' },
         ],
         characterInputs: characterPrompts.map(character => ({

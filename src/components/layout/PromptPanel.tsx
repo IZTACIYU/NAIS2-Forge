@@ -42,6 +42,8 @@ import {
     Puzzle,
     Clipboard,
     Users,
+    Eye,
+    EyeOff,
     ChevronDown,
     ChevronUp,
 } from 'lucide-react'
@@ -85,6 +87,59 @@ function SceneQueueCountLabel() {
     return count > 0 ? <> ({count})</> : null
 }
 
+function PromptPartHeader({
+    label,
+    summary,
+    collapsed,
+    enabled,
+    negative = false,
+    onToggleCollapsed,
+    onToggleEnabled,
+}: {
+    label: string
+    summary: string
+    collapsed: boolean
+    enabled: boolean
+    negative?: boolean
+    onToggleCollapsed: () => void
+    onToggleEnabled: () => void
+}) {
+    const { t } = useTranslation()
+    const toggleLabel = t(enabled ? 'prompt.excludeFromGeneration' : 'prompt.includeInGeneration')
+
+    return (
+        <div className="mb-1 flex min-w-0 shrink-0 items-center gap-1 text-xs font-medium">
+            <button
+                type="button"
+                aria-expanded={!collapsed}
+                onClick={onToggleCollapsed}
+                className={cn(
+                    'flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-left hover:text-foreground',
+                    negative ? 'text-destructive/80 hover:text-destructive' : 'text-muted-foreground',
+                )}
+            >
+                {collapsed ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronUp className="h-3 w-3 shrink-0" />}
+                <span className="shrink-0">{label}</span>
+                {collapsed && summary && (
+                    <span className="truncate font-normal text-muted-foreground">- {summary.split(',')[0]}...</span>
+                )}
+            </button>
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn('h-6 w-6 shrink-0', enabled ? 'text-primary' : 'text-muted-foreground')}
+                aria-label={toggleLabel}
+                aria-pressed={enabled}
+                title={toggleLabel}
+                onClick={onToggleEnabled}
+            >
+                {enabled ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            </Button>
+        </div>
+    )
+}
+
 export function PromptPanel() {
     const { t } = useTranslation()
     const location = useLocation()
@@ -126,6 +181,7 @@ export function PromptPanel() {
     const additionalPrompt = useGenerationStore(state => state.additionalPrompt)
     const detailPrompt = useGenerationStore(state => state.detailPrompt)
     const negativePrompt = useGenerationStore(state => state.negativePrompt)
+    const promptPartEnabled = useGenerationStore(state => state.promptPartEnabled)
     const inpaintingPrompt = useGenerationStore(state => state.inpaintingPrompt)
     const i2iMode = useGenerationStore(state => state.i2iMode)
     const seed = useGenerationStore(state => state.seed)
@@ -161,6 +217,7 @@ export function PromptPanel() {
     const setAdditionalPrompt = useGenerationStore(state => state.setAdditionalPrompt)
     const setDetailPrompt = useGenerationStore(state => state.setDetailPrompt)
     const setNegativePrompt = useGenerationStore(state => state.setNegativePrompt)
+    const setPromptPartEnabled = useGenerationStore(state => state.setPromptPartEnabled)
     const setSeed = useGenerationStore(state => state.setSeed)
     const setSeedLocked = useGenerationStore(state => state.setSeedLocked)
     const setSelectedResolution = useGenerationStore(state => state.setSelectedResolution)
@@ -348,15 +405,15 @@ export function PromptPanel() {
         const negativeDeletes = new Set<string>()
         const positive = [
             modelCapabilities.modes.find(mode => mode.value === modelMode)?.promptPrefix || '',
-            basePrompt,
+            promptPartEnabled.base ? basePrompt : '',
             isActiveScene && i2iMode === 'inpaint' ? inpaintingPrompt : '',
-            additionalPrompt,
+            promptPartEnabled.additional ? additionalPrompt : '',
             activeScenePrompt,
-            detailPrompt,
+            promptPartEnabled.detail ? detailPrompt : '',
             ...characterPositivePrompts,
         ].map(text => removePromptComments(stripDeleteDirectives(text, positiveDeletes))).filter(text => text.trim()).join(', ')
         const rawMainNegative = [
-            negativePrompt,
+            promptPartEnabled.negative ? negativePrompt : '',
             isActiveScene ? activeSceneNegativePrompt : '',
         ].map(text => removePromptComments(stripDeleteDirectives(text, negativeDeletes))).filter(text => text.trim()).join(', ')
         const negative = [
@@ -418,6 +475,7 @@ export function PromptPanel() {
         additionalPrompt,
         detailPrompt,
         negativePrompt,
+        promptPartEnabled,
         inpaintingPrompt,
         i2iMode,
         isSceneMode,
@@ -530,25 +588,17 @@ export function PromptPanel() {
                 {/* Base Prompt - Collapsible */}
                 <div className={cn(
                     "flex flex-col transition-all duration-200 overflow-hidden",
-                    basePromptCollapsed ? "flex-none h-[28px]" : "min-h-0 basis-[30%] flex-1"
+                    basePromptCollapsed ? "flex-none h-[28px]" : "min-h-0 basis-[30%] flex-1",
+                    !promptPartEnabled.base && "grayscale opacity-60"
                 )}>
-                    <button
-                        type="button"
-                        onClick={() => setBasePromptCollapsed(!basePromptCollapsed)}
-                        className="flex items-center gap-1 text-xs font-medium text-muted-foreground mb-1 hover:text-foreground cursor-pointer flex-shrink-0"
-                    >
-                        {basePromptCollapsed ? (
-                            <ChevronDown className="h-3 w-3" />
-                        ) : (
-                            <ChevronUp className="h-3 w-3" />
-                        )}
-                        {t('prompt.base')}
-                        {basePromptCollapsed && basePrompt && (
-                            <span className="text-muted-foreground font-normal truncate max-w-[200px]">
-                                - {basePrompt.split(',')[0]}...
-                            </span>
-                        )}
-                    </button>
+                    <PromptPartHeader
+                        label={t('prompt.base')}
+                        summary={basePrompt}
+                        collapsed={basePromptCollapsed}
+                        enabled={promptPartEnabled.base}
+                        onToggleCollapsed={() => setBasePromptCollapsed(!basePromptCollapsed)}
+                        onToggleEnabled={() => setPromptPartEnabled('base', !promptPartEnabled.base)}
+                    />
                     {!basePromptCollapsed && (
                         <div className="relative flex-1 min-h-0">
                             <AutocompleteTextarea
@@ -566,25 +616,17 @@ export function PromptPanel() {
                 {/* Additional Prompt - Collapsible */}
                 <div className={cn(
                     "flex flex-col transition-all duration-200 overflow-hidden",
-                    additionalPromptCollapsed ? "flex-none h-[28px]" : "min-h-0 basis-[25%] flex-1"
+                    additionalPromptCollapsed ? "flex-none h-[28px]" : "min-h-0 basis-[25%] flex-1",
+                    !promptPartEnabled.additional && "grayscale opacity-60"
                 )}>
-                    <button
-                        type="button"
-                        onClick={() => setAdditionalPromptCollapsed(!additionalPromptCollapsed)}
-                        className="flex items-center gap-1 text-xs font-medium text-muted-foreground mb-1 hover:text-foreground cursor-pointer flex-shrink-0"
-                    >
-                        {additionalPromptCollapsed ? (
-                            <ChevronDown className="h-3 w-3" />
-                        ) : (
-                            <ChevronUp className="h-3 w-3" />
-                        )}
-                        {t('prompt.additional')}
-                        {additionalPromptCollapsed && additionalPrompt && (
-                            <span className="text-muted-foreground font-normal truncate max-w-[200px]">
-                                - {additionalPrompt.split(',')[0]}...
-                            </span>
-                        )}
-                    </button>
+                    <PromptPartHeader
+                        label={t('prompt.additional')}
+                        summary={additionalPrompt}
+                        collapsed={additionalPromptCollapsed}
+                        enabled={promptPartEnabled.additional}
+                        onToggleCollapsed={() => setAdditionalPromptCollapsed(!additionalPromptCollapsed)}
+                        onToggleEnabled={() => setPromptPartEnabled('additional', !promptPartEnabled.additional)}
+                    />
                     {!additionalPromptCollapsed && (
                         <AutocompleteTextarea
                             placeholder={t('prompt.additionalPlaceholder')}
@@ -599,25 +641,17 @@ export function PromptPanel() {
                 {/* Detail Prompt - Collapsible */}
                 <div className={cn(
                     "flex flex-col transition-all duration-200 overflow-hidden",
-                    detailPromptCollapsed ? "flex-none h-[28px]" : "min-h-0 basis-[25%] flex-1"
+                    detailPromptCollapsed ? "flex-none h-[28px]" : "min-h-0 basis-[25%] flex-1",
+                    !promptPartEnabled.detail && "grayscale opacity-60"
                 )}>
-                    <button
-                        type="button"
-                        onClick={() => setDetailPromptCollapsed(!detailPromptCollapsed)}
-                        className="flex items-center gap-1 text-xs font-medium text-muted-foreground mb-1 hover:text-foreground cursor-pointer flex-shrink-0"
-                    >
-                        {detailPromptCollapsed ? (
-                            <ChevronDown className="h-3 w-3" />
-                        ) : (
-                            <ChevronUp className="h-3 w-3" />
-                        )}
-                        {t('prompt.detail')}
-                        {detailPromptCollapsed && detailPrompt && (
-                            <span className="text-muted-foreground font-normal truncate max-w-[200px]">
-                                - {detailPrompt.split(',')[0]}...
-                            </span>
-                        )}
-                    </button>
+                    <PromptPartHeader
+                        label={t('prompt.detail')}
+                        summary={detailPrompt}
+                        collapsed={detailPromptCollapsed}
+                        enabled={promptPartEnabled.detail}
+                        onToggleCollapsed={() => setDetailPromptCollapsed(!detailPromptCollapsed)}
+                        onToggleEnabled={() => setPromptPartEnabled('detail', !promptPartEnabled.detail)}
+                    />
                     {!detailPromptCollapsed && (
                         <AutocompleteTextarea
                             placeholder={t('prompt.detailPlaceholder')}
@@ -632,25 +666,18 @@ export function PromptPanel() {
                 {/* Negative Prompt - 20% (collapsible, collapses downward) */}
                 <div className={cn(
                     "flex flex-col transition-all duration-200 overflow-hidden",
-                    negativePromptCollapsed ? "flex-none h-[28px]" : "min-h-0 basis-[20%] flex-1"
+                    negativePromptCollapsed ? "flex-none h-[28px]" : "min-h-0 basis-[20%] flex-1",
+                    !promptPartEnabled.negative && "grayscale opacity-60"
                 )}>
-                    <button
-                        type="button"
-                        onClick={() => setNegativePromptCollapsed(!negativePromptCollapsed)}
-                        className="flex items-center gap-1 text-xs font-medium text-destructive/80 mb-1 hover:text-destructive cursor-pointer flex-shrink-0"
-                    >
-                        {negativePromptCollapsed ? (
-                            <ChevronDown className="h-3 w-3" />
-                        ) : (
-                            <ChevronUp className="h-3 w-3" />
-                        )}
-                        {t('prompt.negative')}
-                        {negativePromptCollapsed && negativePrompt && (
-                            <span className="text-muted-foreground font-normal truncate max-w-[200px]">
-                                - {negativePrompt.split(',')[0]}...
-                            </span>
-                        )}
-                    </button>
+                    <PromptPartHeader
+                        label={t('prompt.negative')}
+                        summary={negativePrompt}
+                        collapsed={negativePromptCollapsed}
+                        enabled={promptPartEnabled.negative}
+                        negative
+                        onToggleCollapsed={() => setNegativePromptCollapsed(!negativePromptCollapsed)}
+                        onToggleEnabled={() => setPromptPartEnabled('negative', !promptPartEnabled.negative)}
+                    />
                     {!negativePromptCollapsed && (
                         <div className="relative flex-1 min-h-0">
                             <AutocompleteTextarea

@@ -17,7 +17,7 @@ let language = 'ko', hydrated = false, writes = 0, remoteStateIndex = 0
 const qrPreview = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260"><rect width="260" height="260" fill="white"/></svg>').toString('base64')
 const remoteStates = [true, '24', qrPreview, { qrExpiresAt: 1000, accessExpiresAt: 2000 }, null, null, '', true, true]
 const previews = {}
-const original = { savePath: 'keep', acknowledgedAnnouncementId: '1.12.0-export-defaults', otherSetting: { keep: true } }
+const original = { savePath: 'keep', acknowledgedAnnouncementId: '1.13.0-feature-summary', otherSetting: { keep: true } }
 const settings = { ...original, acknowledgeAnnouncement(id) { this.acknowledgedAnnouncementId = id } }
 settings.acknowledgeAnnouncement = settings.acknowledgeAnnouncement.bind(settings)
 const t = key => key.split('.').reduce((value, part) => value?.[part], resources[language]) ?? key
@@ -67,19 +67,33 @@ const release = loadComponent('src/components/AnnouncementDialog.tsx').Announcem
 const development = loadComponent('src/components/AnnouncementDialog.tsx', true).AnnouncementDialog
 assert.equal(renderToStaticMarkup(release()), '', 'Do not display before settings hydration')
 hydrated = true
-assert.ok(renderToStaticMarkup(release()).includes('PC'), 'A previous notice acknowledgement must not hide the new notice')
+assert.ok(renderToStaticMarkup(release()).includes('단부루 태그 복사'), 'A previous notice acknowledgement must not hide the new notice')
 findButton(development()).props.onClick()
-assert.equal(settings.acknowledgedAnnouncementId, '1.13.0-feature-summary-dev')
+assert.equal(settings.acknowledgedAnnouncementId, '1.16.0-feature-summary-dev')
 assert.equal(renderToStaticMarkup(development()), '')
 assert.notEqual(renderToStaticMarkup(release()), '', 'Development acknowledgement must not hide release notice')
 findButton(release()).props.onClick()
-assert.equal(settings.acknowledgedAnnouncementId, '1.13.0-feature-summary')
+assert.equal(settings.acknowledgedAnnouncementId, '1.16.0-feature-summary')
 assert.equal(renderToStaticMarkup(release()), '')
 assert.equal(writes, 2)
 assert.equal(settings.savePath, original.savePath)
 assert.deepEqual(settings.otherSetting, original.otherSetting)
 
 const remote = loadComponent('src/components/RemoteControl.tsx', false, true).RemoteControl
+const noticePhrases = {
+    ko: [
+        '단부루 태그 복사가 제대로 수행되지 않던 문제를 해결했습니다.',
+        '프롬프트를 블록단위로 활성 여부를 조절하는 기능이 추가됐습니다.',
+    ],
+    en: [
+        'Fixed an issue that prevented Danbooru tag copying from working correctly.',
+        'Added the ability to enable or disable prompts by block.',
+    ],
+    ja: [
+        'Danbooruタグのコピーが正常に行われない問題を修正しました。',
+        'プロンプトをブロック単位で有効/無効に切り替える機能を追加しました。',
+    ],
+}
 for (language of ['ko', 'en', 'ja']) {
     settings.acknowledgedAnnouncementId = original.acknowledgedAnnouncementId
     const announcement = renderToStaticMarkup(release())
@@ -89,14 +103,13 @@ for (language of ['ko', 'en', 'ja']) {
     assert.ok(connection.includes(resources[language].remote.experimentalWarning))
     assert.ok(connection.includes('role="note"'))
     assert.ok(connection.includes('overflow-y-auto'), 'Tall QR dialogs must remain scrollable')
-    assert.ok(announcement.includes('PNG') && announcement.includes('JPEG') && announcement.includes('WebP'))
-    assert.ok(announcement.includes('Appearance') && announcement.includes('Skins'))
-    assert.equal(resources[language].announcement.body.split('•').length - 1, 4)
+    assert.ok(noticePhrases[language].every(phrase => announcement.includes(phrase)))
+    assert.equal(resources[language].announcement.body.split('•').length - 1, 2)
     assert.ok(!announcement.includes('remote.experimentalWarning') && !announcement.includes('announcement.body'))
     assert.ok(!connection.includes('remote.experimentalWarning'))
 }
 assert.equal(writes, 2, 'Rendering must not acknowledge a notice or change saved settings')
-console.log('Announcement checks passed: hydration, old/new and development/release acknowledgements, explicit confirmation/flush, unrelated settings preservation, 4 update topics and experimental warning in 3 languages. No user storage/network access.')
+console.log('Announcement checks passed: hydration, old/new and development/release acknowledgements, explicit confirmation/flush, unrelated settings preservation, 2 update topics and experimental warning in 3 languages. No user storage/network access.')
 
 // Optional browser layout check using the current production CSS and synthetic QR, without pairing.
 if (process.argv[2]) {

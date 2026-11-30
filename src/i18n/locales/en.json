@@ -40,7 +40,7 @@
   },
   "announcement": {
     "title": "Notice",
-    "body": "• Mobile remote access has been added.\n  Pair your phone using a QR code in the PC app to generate images, edit prompts and parameters, select references, characters and fragments, and work with scenes. Generation and saving run on the PC.\n  This feature is still experimental. Security and stability validation is not complete. Use it cautiously and check important results on your PC.\n\n• Choose the library's default entry folder.\n  Set or clear it in the folder's right-click menu to open that location instead of All Images.\n\n• Extract characters from Danbooru wiki pages.\n  The WebView reads the main character and Appearance/Skins entries and adds them to the existing character panel. You can configure the tag DB post-count threshold and gender extraction.\n\n• Upload metadata removal has been fixed.\n  With removal enabled, the final PNG, JPEG or WebP is checked for standard metadata and hidden prompts. If metadata remains or verification fails, that image and subsequent uploads are stopped.",
+    "body": "• Fixed an issue that prevented Danbooru tag copying from working correctly.\n\n• Added the ability to enable or disable prompts by block.",
     "confirm": "I understand"
   },
   "app": {
@@ -450,6 +450,8 @@
     "detailPlaceholder": "masterpiece, best quality, highly detailed, absurdres...",
     "negative": "Negative Prompt",
     "negativePlaceholder": "bad anatomy, low quality, blurry, worst quality...",
+    "includeInGeneration": "Include in generation",
+    "excludeFromGeneration": "Exclude from generation",
     "character": "Character",
     "fragment": "Fragment",
     "imageReference": "Image Reference"
@@ -513,6 +515,10 @@
     "reorder": "Drag to reorder",
     "deleteFolder": "Delete folder (images move to Unfiled)",
     "dropIntoFolder": "Drag images into this folder",
+    "dragFolder": "Drag folder",
+    "addSubfolder": "Add subfolder",
+    "subfolderName": "Subfolder name",
+    "moveFolderToRoot": "Drop here to move folder to the top level",
     "unnamedImage": "Unnamed image",
     "activeImages": "Currently active",
     "searchPlaceholder": "Search folders or images...",
@@ -1129,6 +1135,9 @@
     "linkUrlPlaceholder": "e.g. https://pixiv.net",
     "danbooruSettings": "Danbooru Tag Settings",
     "copyPrompt": "Copy prompt",
+    "danbooruTagsCopied": "Prompt copied to clipboard",
+    "danbooruNoTags": "No selected tags found",
+    "danbooruCopyFailed": "Failed to copy prompt",
     "extractCharacters": "Extract characters",
     "minimumCount": "Minimum posts in local tag DB",
     "extractGender": "Read gender from example image",
