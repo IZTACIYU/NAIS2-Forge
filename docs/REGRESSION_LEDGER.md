@@ -792,7 +792,7 @@ Codex는 회귀/인접 버그 작업 전에 관련 키워드를 검색한다.
 - **Fix:** 드래그 손잡이, 폴더 행의 위/중앙/아래 드롭 동작, 최상위 이동 영역, 레퍼런스 컨텍스트 메뉴의 하위 폴더 생성을 추가하고 트리를 재귀 렌더링한다.
 - **Regression coverage:** `npm run build`와 `git diff --check` 통과. `npm run lint`는 ESLint 9 설정 파일이 없어 시작 단계에서 실패한다. 설치판 IndexedDB 전후 snapshot 및 실제 UI 드래그 동작은 검사하지 않는다.
 - **Do not "fix" by:** 이미지/폴더 파일 이동 또는 삭제, 기존 folder ID/key 교체, 모델 간 reference tree 동기화, cycle guard 제거.
-- **Related:** R052, R054; v1.16.0 개발 로그
+- **Related:** R052, R054; v1.15.1 개발 로그
 
 ### R056 — Danbooru 응답 브리지는 사이트 CSP를 우회하지 않고 반환한다
 
@@ -805,7 +805,7 @@ Codex는 회귀/인접 버그 작업 전에 관련 키워드를 검색한다.
 - **Fix:** child page는 데이터를 reply URL의 query에 넣어 한 번 탐색하고, native `on_navigation` callback이 payload를 소비한 뒤 탐색을 취소한다. 브라우저 `fetch` 경로를 없애 `connect-src` 제한을 피하며, prompt copy와 캐릭터 추출의 공유 응답 경로를 같이 수정한다.
 - **Regression coverage:** Rust test에서 reply origin binding/1회 소비와 copy script 전달 방식을 확인한다. 실제 child WebView navigation callback은 개발 앱 재시작 후 수동 확인 대상이다. 임시 진단은 실패 문자열만 debug log에 남기며, 태그/프롬프트는 기록하지 않는다.
 - **Do not "fix" by:** selector를 근거 없이 바꾸거나, 외부 페이지 전체 텍스트를 파싱하거나, 자식 웹뷰에서 성공 여부가 확인되지 않은 clipboard side effect를 계속 신뢰하기.
-- **Related:** R024; v1.16.0 개발 로그
+- **Related:** R024; v1.15.1 개발 로그
 
 ### R057 — 프롬프트 구간 비활성화는 원문을 보존하고 요청 조립에서만 제외한다
 
@@ -817,7 +817,7 @@ Codex는 회귀/인접 버그 작업 전에 관련 키워드를 검색한다.
 - **Fix:** 섹션별 eye/eye-off 제어를 추가하고 공통 생성 상태에서 활성 여부를 읽어 메인·씬 request builder 및 결과 미리보기 경로에 반영한다.
 - **Regression coverage:** npm run check:shortcuts, npm run check:prompt-formatting, TypeScript/build. 실제 화면 조작과 생성 API 요청은 개발 앱에서 별도 확인한다.
 - **Do not "fix" by:** 비활성 전환 시 프롬프트 문자열을 지우거나 입력 state를 빈 문자열로 덮어쓰거나 persisted prompt 값을 임의 변경하기.
-- **Related:** R024; v1.16.0 개발 로그
+- **Related:** R024; v1.15.1 개발 로그
 
 ### R058 — 웹 탭의 생성 단축키는 앱 화면에 포커스가 있을 때만 처리한다
 
@@ -830,7 +830,7 @@ Codex는 회귀/인접 버그 작업 전에 관련 키워드를 검색한다.
 - **Fix:** /web 생성 단축키 분기를 추가하고 앱 내 editable target guard를 적용한다. native child WebView의 이벤트 전달 방식은 변경하지 않는다.
 - **Regression coverage:** npm run check:shortcuts에서 /web route 및 editable target guard를 확인한다.
 - **Do not "fix" by:** 외부 페이지의 keydown을 앱에 전달하거나, 웹 탭의 모든 키 입력에서 editable guard를 해제하기.
-- **Related:** R024; v1.16.0 개발 로그
+- **Related:** R024; v1.15.1 개발 로그
 
 ### R-XXX — 짧은 제목
 

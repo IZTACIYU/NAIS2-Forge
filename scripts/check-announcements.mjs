@@ -69,11 +69,11 @@ assert.equal(renderToStaticMarkup(release()), '', 'Do not display before setting
 hydrated = true
 assert.ok(renderToStaticMarkup(release()).includes('단부루 태그 복사'), 'A previous notice acknowledgement must not hide the new notice')
 findButton(development()).props.onClick()
-assert.equal(settings.acknowledgedAnnouncementId, '1.16.0-feature-summary-dev')
+assert.equal(settings.acknowledgedAnnouncementId, '1.15.1-feature-summary-dev')
 assert.equal(renderToStaticMarkup(development()), '')
 assert.notEqual(renderToStaticMarkup(release()), '', 'Development acknowledgement must not hide release notice')
 findButton(release()).props.onClick()
-assert.equal(settings.acknowledgedAnnouncementId, '1.16.0-feature-summary')
+assert.equal(settings.acknowledgedAnnouncementId, '1.15.1-feature-summary')
 assert.equal(renderToStaticMarkup(release()), '')
 assert.equal(writes, 2)
 assert.equal(settings.savePath, original.savePath)
