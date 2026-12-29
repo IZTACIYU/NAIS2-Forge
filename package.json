@@ -15,6 +15,7 @@
     "check:character-position": "node --experimental-strip-types scripts/check-character-position.mjs",
     "check:auth-token-list": "node --experimental-strip-types scripts/check-auth-token-list.mjs",
     "check:installer-continuity": "node scripts/check-installer-continuity.mjs",
+    "check:inpainting-brush": "node --experimental-strip-types scripts/check-inpainting-brush.mjs",
     "check:model-capabilities": "node --experimental-strip-types scripts/check-model-capabilities.mjs",
     "check:tokenizer": "node scripts/check-tokenizer.mjs",
     "check:prompt-formatting": "node --experimental-strip-types scripts/check-prompt-formatting.mjs",

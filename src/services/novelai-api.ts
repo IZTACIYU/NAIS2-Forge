@@ -933,9 +933,7 @@ export async function augmentImage(
 export async function upscaleImage(
     token: string,
     imageBase64: string,
-    width: number,
-    height: number,
-    scale: number = 4
+    model: string
 ): Promise<{ success: boolean; imageData?: string; error?: string }> {
     try {
         const rawBase64 = stripBase64Header(imageBase64)
@@ -946,9 +944,7 @@ export async function upscaleImage(
             const result = await invoke<{ success: boolean; image_data?: string; error?: string }>('upscale_image', {
                 token: token.trim(),
                 image: rawBase64,
-                width,
-                height,
-                scale,
+                model,
             })
             console.log('[Upscale] Rust result:', result.success ? 'Success' : result.error)
 

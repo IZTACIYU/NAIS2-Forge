@@ -143,9 +143,9 @@ class SmartToolsService {
     }
 
     /**
-     * Upscale image using NovelAI's upscale API (4x)
+     * Upscale image using NovelAI's selected-model upscaler
      */
-    public async upscale(imageInput: string, token: string, scale: number = 4): Promise<string> {
+    public async upscale(imageInput: string, token: string, model: string): Promise<string> {
         const { upscaleImage } = await import('@/services/novelai-api')
 
         // Convert URL to base64 data URL if needed
@@ -156,18 +156,7 @@ class SmartToolsService {
             imageBase64 = await this.blobToDataUrl(blob)
         }
 
-        const img = new Image()
-        await new Promise<void>((resolve, reject) => {
-            img.onload = () => resolve()
-            img.onerror = reject
-            img.src = imageBase64
-        })
-
-        const width = img.width
-        const height = img.height
-        img.src = ''
-
-        const result = await upscaleImage(token, imageBase64, width, height, scale)
+        const result = await upscaleImage(token, imageBase64, model)
 
         if (!result.success || !result.imageData) {
             throw new Error(result.error || 'Upscale failed')

@@ -754,9 +754,9 @@ export function HistoryPanel() {
         try {
             const metadata = await parseMetadataFromBase64(finalDataUrl)
             if (metadata && metadata.seed) {
-                // Determine if this seed is different from current generation seed
+                // Compare with the seed main mode shows when no preview seed is set
                 const genStore = useGenerationStore.getState()
-                if (genStore.seed !== metadata.seed) {
+                if ((genStore.activeImageSeed ?? genStore.seed) !== metadata.seed) {
                     genStore.setPreviewSeed(metadata.seed)
                 } else {
                     genStore.setPreviewSeed(null)

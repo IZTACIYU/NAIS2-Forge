@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useReducer } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/components/ui/use-toast'
@@ -57,7 +57,41 @@ export function useSceneGeneration() {
         generationSessionId: state.generationSessionId,
     })))
 
+    // Re-runs the queue effect with current props when a request ends after its session was replaced.
+    const [queueWakeCount, wakeQueue] = useReducer((count: number) => count + 1, 0)
+
     useEffect(() => {
+        // Only the task that holds isProcessing may end the run and release the scene lock.
+        const finishGeneration = () => {
+            isProcessing = false
+            setStreamingData(null, null, 0)
+            setGenerationProgress(0, 0)
+            if (useGenerationStore.getState().generatingMode === 'scene') {
+                useGenerationStore.getState().setGeneratingMode(null)
+            }
+            setIsGenerating(false)  // This will also reset isCancelling
+        }
+
+        // Called once the request has ended. Returns whether this session may continue the queue.
+        const releaseRequest = (sessionId: number): boolean => {
+            isProcessing = false
+            const state = useSceneStore.getState()
+            if (state.isCancelling) {
+                // Cancelling replaces the session ID, but the lock still belongs to this request.
+                finishGeneration()
+                return false
+            }
+            if (sessionId !== state.generationSessionId) {
+                // A newer session was waiting for this request: hand over without clearing its state.
+                if (state.isGenerating) {
+                    setGenerationProgress(0, 0)
+                    wakeQueue()
+                }
+                return false
+            }
+            return state.isGenerating
+        }
+
         const processQueue = async (sessionId: number) => {
             // CRITICAL: Prevent concurrent API requests (429 error fix)
             // Check and SET immediately to prevent race condition
@@ -76,19 +110,13 @@ export function useSceneGeneration() {
             // Check if cancelled - if so, stop generation after current API call completes
             const sceneState = useSceneStore.getState()
             if (sceneState.isCancelling || !isGenerating) {
-                // If scene generation stopped or cancelled, ensure global mode is cleared
-                if (useGenerationStore.getState().generatingMode === 'scene') {
-                    useGenerationStore.getState().setGeneratingMode(null)
-                }
-                setIsGenerating(false)  // This will also reset isCancelling
-                isProcessing = false
+                finishGeneration()
                 return
             }
 
             // Conflict Check: If Main Mode is generating, stop Scene Mode
             if (useGenerationStore.getState().generatingMode === 'main') {
-                setIsGenerating(false)
-                isProcessing = false  // CRITICAL: Reset flag on early return
+                finishGeneration()
                 toast({
                     title: t('common.error', '오류'),
                     description: t('generate.conflictMain', '메인 모드에서 생성 중입니다.'),
@@ -103,8 +131,7 @@ export function useSceneGeneration() {
             }
 
             if (!activePresetId || !token) {
-                setIsGenerating(false)
-                isProcessing = false  // CRITICAL: Reset flag on early return
+                finishGeneration()
                 return
             }
 
@@ -119,13 +146,7 @@ export function useSceneGeneration() {
             const sequenceEntry = nextGeneration?.entry ?? null
 
             if (!scene) {
-                setIsGenerating(false)
-                // Global mode will be cleared by the effect or next loop
-                useGenerationStore.getState().setGeneratingMode(null)
-
-                // Reset progress
-                setGenerationProgress(0, 0)
-                isProcessing = false  // CRITICAL: Reset flag
+                finishGeneration()
                 // Release character/vibe base64 from memory after all scene generation completes
                 useCharacterStore.getState().releaseImageData(true)
                 useV5ReferenceStore.getState().releaseImageData()
@@ -160,26 +181,16 @@ export function useSceneGeneration() {
                 }
 
                 // CRITICAL: Release processing lock AFTER delay
-                isProcessing = false
-
-                // Continue Queue - only if still generating AND same session
-                const latestState = useSceneStore.getState()
-                if (latestState.isGenerating && sessionId === latestState.generationSessionId) {
-                    processQueue(sessionId)
-                }
+                if (releaseRequest(sessionId)) processQueue(sessionId)
 
             } catch (e) {
                 console.error('Process queue error:', e)
                 useCharacterStore.getState().releaseImageData()
                 useV5ReferenceStore.getState().releaseImageData()
-                isProcessing = false
                 setStreamingData(null, null, 0)
 
-                // Check if session is still valid before retrying
-                const latestState = useSceneStore.getState()
-                if (sessionId !== latestState.generationSessionId) {
-                    return  // Session invalidated, don't retry
-                }
+                // Cancelled or replaced sessions must not retry
+                if (!releaseRequest(sessionId)) return
 
                 // Check if it's a 429 error and retry after delay
                 const errorMessage = String(e)
@@ -192,7 +203,7 @@ export function useSceneGeneration() {
                     }
                 } else {
                     toast({ title: t('common.error', '오류'), description: errorMessage, variant: 'destructive' })
-                    setIsGenerating(false)
+                    finishGeneration()
                 }
             }
         }
@@ -205,7 +216,7 @@ export function useSceneGeneration() {
             // Pass current session ID to processQueue
             processQueue(generationSessionId)
         }
-    }, [isGenerating, activePresetId, token, savePath, t, addImageToScene, getNextCharacterSequenceScene, getHasMoreSceneGeneration, setIsGenerating, streamingView, setStreamingData, initGenerationProgress, setGenerationProgress, completedCount, totalQueuedCount, generationSessionId])
+    }, [isGenerating, activePresetId, token, savePath, t, addImageToScene, getNextCharacterSequenceScene, getHasMoreSceneGeneration, setIsGenerating, streamingView, setStreamingData, initGenerationProgress, setGenerationProgress, completedCount, totalQueuedCount, generationSessionId, queueWakeCount])
 
     // Reset processing when generation stops
     useEffect(() => {

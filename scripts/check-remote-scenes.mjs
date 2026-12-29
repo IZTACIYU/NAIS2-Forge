@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { validateRemoteSceneQueue } from '../src/lib/remote-generation.ts'
-import { getModelCapabilities } from '../src/lib/model-capabilities.ts'
+import { getModelCapabilities, isV5Model } from '../src/lib/model-capabilities.ts'
 
 function compile(path, require) {
   const module = { exports: {} }
@@ -17,8 +17,9 @@ const scenes = [{ id: 'a', name: 'A', scenePrompt: 'PC A', sceneNegativePrompt: 
   { id: 'b', name: 'B', scenePrompt: 'PC B', width: 1216, height: 832, folderPath: '/existing/B', queueCount: 3, images: [] }]
 const settings = { savePath: '/not-used', useStreaming: false, imageFormat: 'png', expertSceneRandomCharactersEnabled: true, sceneRandomCharactersActive: true,
   expertSceneCharacterAdditionsEnabled: true, sceneCharacterAdditionMode: 'scene', generationDelay: 0, generationDelayJitter: 0 }
-const gen = { basePrompt: 'PC base', additionalPrompt: 'PC add', detailPrompt: 'PC detail', negativePrompt: 'PC neg', inpaintingPrompt: 'stale inpaint',
-  i2iMode: 'inpaint', model: 'nai-diffusion-5-full', seed: 123, seedLocked: true, isGenerating: false, generatingMode: null, setGeneratingMode(value) { gen.generatingMode = value } }
+const gen = { promptPartEnabled: { base: true, additional: true, detail: true, negative: true }, basePrompt: 'PC base', additionalPrompt: 'PC add', detailPrompt: 'PC detail', negativePrompt: 'PC neg', inpaintingPrompt: 'stale inpaint',
+  i2iMode: 'inpaint', model: 'nai-diffusion-5-full', seed: 123, seedLocked: true, isGenerating: false, generatingMode: null, setGeneratingMode(value) { gen.generatingMode = value },
+  setSeed(value) { gen.seed = value } }
 const state = { isGenerating: false, isCancelling: false, generationSessionId: 5, completedCount: 0, totalQueuedCount: 0, activePresetId: 'other',
   presets: [{ id: 'p', name: 'Preset', scenes }], sceneCharacterAdditions: { p: { a: { mode: 'scene', characterPromptIds: [], characterReferenceIds: [], vibeReferenceIds: [] } } },
   getScene(presetId, id) { return presetId === 'p' ? scenes.find(scene => scene.id === id) : undefined },
@@ -34,8 +35,9 @@ const dependencies = name => {
   if (name.endsWith('/settings-store')) return { useSettingsStore: { getState: () => settings } }
   if (name.endsWith('/character-prompt-store')) return { useCharacterPromptStore: { getState: () => ({ characters, groups: [], positionEnabled: false }), setState() { assert.fail('Remote generation must not mutate character activation') } } }
   if (name.endsWith('/character-store')) return { useCharacterStore: { getState: () => refs } }
+  if (name.endsWith('/v5-reference-store')) return { useV5ReferenceStore: { getState: () => refs } }
   if (name.endsWith('/scene-character-prompts')) return helper
-  if (name.endsWith('/model-capabilities')) return { getModelCapabilities }
+  if (name.endsWith('/model-capabilities')) return { getModelCapabilities, isV5Model }
   if (name.endsWith('/random-character-selection')) return { getRandomCharacterCandidates: () => [], pickRandomCharacters: () => [] }
   if (name.endsWith('/generation-delay')) return { calculateGenerationDelay: () => 0 }
   if (name.endsWith('/generation-request')) return { buildGenerationRequest: async value => { requests.push(structuredClone(value)); return { imageFormat: 'png' } } }
@@ -89,6 +91,16 @@ await core.generateSceneImage({ presetId: 'p', scene: scenes[0] })
 assert.deepEqual(requests.at(-1).positiveParts.map(part => part.value), ['PC base', '', 'PC add', 'PC A', 'PC detail'])
 assert.deepEqual(requests.at(-1).characterInputs.map(input => input.character.id), ['main'])
 assert.equal(JSON.stringify({ scenes, characters, settings, basePrompt: gen.basePrompt, activePresetId: state.activePresetId, sessionId: state.generationSessionId }), baseline)
+// The parameter seed follows ordinary scene generation; remote settings must leave it alone.
+const sceneSeed = async options => { await core.generateSceneImage({ presetId: 'p', scene: scenes[0], ...options }); return requests.at(-1).seed }
+assert.equal(await sceneSeed(), 123); assert.equal(gen.seed, 123)
+gen.seedLocked = false
+const usedSeed = await sceneSeed(); assert.equal(gen.seed, usedSeed)
+gen.seedLocked = true
+assert.equal(await sceneSeed(), usedSeed, 'locking after generation must reuse the seed just used')
+gen.seed = 0
+const firstSeed = await sceneSeed(); assert.notEqual(firstSeed, 0); assert.equal(await sceneSeed(), firstSeed, 'a locked zero must settle on one seed')
+assert.equal(await sceneSeed({ settings: { ...gen, seed: 77 } }), 77); assert.equal(gen.seed, firstSeed)
 const hook = readFileSync(new URL('../src/hooks/useSceneGeneration.ts', import.meta.url), 'utf8')
 assert.ok(hook.includes('isProcessing || isRemoteSceneQueueRunning()')); assert.ok(hook.includes('await generateSceneImage(')); assert.ok(!hook.includes('buildGenerationRequest('))
 console.log('Remote scenes passed: strict input, shared PC pipeline, request-local edits/NPCs, scene folders, queue isolation, busy/cancel/revocation, ordinary PC generation.')

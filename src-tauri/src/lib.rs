@@ -212,32 +212,27 @@ pub struct UpscaleResult {
 #[derive(Debug, Serialize)]
 struct UpscalePayload {
     image: String,
-    width: i32,
-    height: i32,
-    scale: i32,
+    model: String,
 }
 
 #[tauri::command]
 async fn upscale_image(
     token: String,
     image: String,
-    width: i32,
-    height: i32,
-    scale: i32,
+    model: String,
 ) -> UpscaleResult {
     let client = reqwest::Client::new();
 
     let payload = UpscalePayload {
         image,
-        width,
-        height,
-        scale,
+        model,
     };
 
     let result = client
         .post("https://image.novelai.net/ai/upscale")
         .header("Authorization", format!("Bearer {}", token.trim()))
         .header("Content-Type", "application/json")
+        .header("Accept", "application/zip")
         .json(&payload)
         .send()
         .await;
@@ -283,6 +278,27 @@ async fn upscale_image(
             image_data: None,
             error: Some(format!("네트워크 오류: {}", e)),
         },
+    }
+}
+
+#[cfg(test)]
+mod upscale_payload_tests {
+    use super::*;
+
+    #[test]
+    fn sends_the_image_and_selected_model_without_legacy_scale_fields() {
+        let payload = UpscalePayload {
+            image: "base64-image".into(),
+            model: "nai-diffusion-5-full".into(),
+        };
+
+        assert_eq!(
+            serde_json::to_value(payload).unwrap(),
+            serde_json::json!({
+                "image": "base64-image",
+                "model": "nai-diffusion-5-full",
+            })
+        );
     }
 }
 

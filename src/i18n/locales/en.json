@@ -40,7 +40,7 @@
   },
   "announcement": {
     "title": "Notice",
-    "body": "• Fixed an issue that prevented Danbooru tag copying from working correctly.\n\n• Added the ability to enable or disable prompts by block.",
+    "body": "• Fixed an issue that prevented scene generation from being cancelled partway through.\n\n• Fixed an issue where the seed used in scenes did not match the seed in the parameter panel.",
     "confirm": "I understand"
   },
   "app": {
@@ -619,7 +619,7 @@
     "brushSize": "Brush Size",
     "reset": "Reset",
     "upscale": "Upscale",
-    "upscaleDesc": "Increase resolution by a selected scale",
+    "upscaleDesc": "Upscale using the selected model",
     "rembgDesc": "Keep the subject and make the background transparent",
     "lineart": "Line Art",
     "lineartDesc": "Extract clean line art",
@@ -632,9 +632,9 @@
     "declutter": "Declutter",
     "declutterDesc": "Remove unwanted image details",
     "mosaicDesc": "Paint over areas with a mosaic brush",
-    "startUpscale": "Start 4x Upscale",
+    "startUpscale": "Start Upscale",
     "upscaleComplete": "Upscale Complete",
-    "upscaleCompleteDesc": "Image has been upscaled 4x.",
+    "upscaleCompleteDesc": "Image upscale is complete.",
     "dropToLoad": "Drop to Load",
     "drawOver": "Draw Over",
     "drawOverDesc": "Edit with a solid pen, blur brush, and eraser",

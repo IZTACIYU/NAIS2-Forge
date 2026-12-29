@@ -175,6 +175,9 @@ export async function generateSceneImage(options: {
     if (finalSeed === 0) {
         finalSeed = Math.floor(Math.random() * 4294967295)
     }
+    // Like main generation, keep the used seed in the parameter field so locking reuses it. Remote
+    // settings are request-local. activeImageSeed stays: it labels the image shown in main mode.
+    if (!options.settings) genState.setSeed(finalSeed)
 
     // Helper function to round to nearest multiple of 64 (NovelAI requirement)
     const roundTo64 = (value: number): number => Math.round(value / 64) * 64

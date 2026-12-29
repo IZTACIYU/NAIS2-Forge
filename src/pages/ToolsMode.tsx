@@ -35,7 +35,6 @@ export default function ToolsMode() {
     const [processedImage, setProcessedImage] = useState<string | null>(activeImage)
     const [isLoading, setIsLoading] = useState(false)
     const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null)
-    const [upscaleScale, setUpscaleScale] = useState(2)
     const toolCosts = useMemo(() => {
         if (!imageDimensions) return null
         const isOpus = tier?.toLowerCase() === 'opus'
@@ -162,7 +161,8 @@ export default function ToolsMode() {
 
         setIsLoading(true)
         try {
-            const result = await smartTools.upscale(processedImage, token, upscaleScale)
+            const model = useGenerationStore.getState().model
+            const result = await smartTools.upscale(processedImage, token, model)
 
             // Save to configured save path with UPSCALE prefix
             const { savePath, useAbsolutePath } = useSettingsStore.getState()
@@ -210,7 +210,7 @@ export default function ToolsMode() {
             const { setPreviewImage } = useGenerationStore.getState()
             setPreviewImage(result)
 
-            toast({ title: t('smartTools.upscaleComplete', '업스케일 완료'), description: `${upscaleScale}x`, variant: 'success' })
+            toast({ title: t('smartTools.upscaleComplete', '업스케일 완료'), description: t('smartTools.upscaleCompleteDesc', '이미지 업스케일이 완료되었습니다.'), variant: 'success' })
 
             // Navigate to main mode
             navigate('/')
@@ -429,13 +429,7 @@ export default function ToolsMode() {
 
                     <div className="my-0.5 h-px shrink-0 bg-border" />
 
-                    <ToolCard icon={Maximize2} color="text-cyan-400" title={t('smartTools.upscale', '업스케일')} description={t('smartTools.upscaleDesc', '해상도를 배수로 키움')} cost={toolCosts?.upscale} disabled={!processedImage || isLoading || !token} onRun={handleUpscale}>
-                        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                            {[2, 4].map((scale) => (
-                                <button key={scale} type="button" onClick={() => setUpscaleScale(scale)} className={cn('flex-1 rounded-md border py-1 text-xs font-medium transition-colors', upscaleScale === scale ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}>{scale}x</button>
-                            ))}
-                        </div>
-                    </ToolCard>
+                    <ToolCard icon={Maximize2} color="text-cyan-400" title={t('smartTools.upscale', '업스케일')} description={t('smartTools.upscaleDesc', '선택한 모델의 업스케일러로 해상도를 높입니다')} cost={toolCosts?.upscale} disabled={!processedImage || isLoading || !token} onRun={handleUpscale} />
                     <ToolCard icon={Eraser} color="text-rose-400" title={t('smartTools.rembg', '배경 제거')} description={t('smartTools.rembgDesc', '캐릭터만 남기고 배경을 투명하게')} cost={token ? toolCosts?.background : processedImage ? 0 : null} disabled={!processedImage || isLoading} onRun={handleRemoveBackground} />
                     <ToolCard icon={PenTool} color="text-sky-400" title={t('smartTools.lineart', '라인아트')} description={t('smartTools.lineartDesc', '선화 추출')} cost={toolCosts?.standard} disabled={!processedImage || isLoading || !token} onRun={() => handleDirectorTool('lineart')} />
                     <ToolCard icon={Pencil} color="text-amber-400" title={t('smartTools.sketch', '스케치')} description={t('smartTools.sketchDesc', '스케치풍으로 변환')} cost={toolCosts?.standard} disabled={!processedImage || isLoading || !token} onRun={() => handleDirectorTool('sketch')} />

@@ -729,13 +729,21 @@ Codex는 회귀/인접 버그 작업 전에 관련 키워드를 검색한다.
 - **Coverage:** `cargo test --offline --lib`의 화면 덮음/최대화 여백/분할/예약 공간/일반 창/빈 영역/음수 좌표/고해상도 물리 픽셀 검사. 격리된 Tauri 실동작의 적용·해제 성공은 임시 계측과 Win32 probe로 검사하고 계측은 제거한다. Shell 재생성은 알림 메시지로 검사했으며 실제 Explorer 재시작·다중 모니터/DPI 변경은 미실행.
 - **Do not fix by:** 시스템 작업표시줄 숨김, Explorer 종료, always-on-top, 강제 resize, 일반 창까지 DPI 비례 오차 허용, 프런트엔드 polling/저장 설정 추가.
 
-### 미해결 보류 — 씬 취소 완료 시 생성 잠금 해제 누락 (2026-10-21 기록)
+### 씬 취소 완료 시 생성 잠금 해제 누락 (2026-10-21 기록, 2026-12-28 해결)
 
-- **상태:** 원인 조사 및 격리 재현 완료, 사용자 요청으로 구현은 보류한다. 해결된 것으로 간주하지 않는다.
-- **증상/원인:** `cancelSceneGeneration`은 `isGenerating=true`를 유지한 채 `isCancelling=true`와 변경된 세션 ID를 설정한다. 실행 중 hook의 `isProcessing` 때문에 취소 후 effect가 일찍 반환하고, 원래 요청 종료 시에는 세션 ID 불일치로 재진입/재시도를 건너뛰어 생성·취소 플래그 및 전역 `generatingMode='scene'`가 남는다. 일반 종료와 달리 취소 후 성공·오류 모두에서 잠금 해제가 누락될 수 있다.
-- **근거:** 2026-10-17 당시 실제 `useSceneGeneration`과 scene store action을 메모리에서 실행하고 API 응답/effect 갱신만 모의했다. 정상 완료는 `false/false/null`, 취소 후 성공·오류는 모두 `true/true/scene`이며 내부 처리 잠금만 false가 되는 시나리오를 확인했다. 설치판에서 실서버 요청을 수행한 재현은 아니다. `070ac476`의 과거 취소 변경 rollback 이력도 다시 확인해야 한다.
-- **연결된 경계:** 메인도 AbortController를 만들지만 당시 `generateImage`/`generateImageStream`의 fetch 및 native reference 호출에 전달하지 않았다. 화면 상태 해제와 실제 통신 취소를 구분한다. 버튼을 강제로 풀거나 타임아웃으로 상태를 지우는 것은 요청 중첩을 만들 수 있다.
-- **후속 작업 주의:** 다중 계정 동시 생성 검토 시 취소·종료는 해당 작업/계정 owner만 정리해야 하며 다른 작업의 잠금·미리보기·참조 데이터를 초기화하지 않는다. 현재 전역 계정 순환 상태와 전역 생성 모드의 충돌 검사만 제거하는 방식은 금지한다. 이 기록은 구현 승인이 아니며 사용자 데이터·저장 구조는 변경하지 않는다.
+- **증상/원인:** `cancelSceneGeneration`은 `isGenerating=true`를 유지한 채 `isCancelling=true`와 변경된 세션 ID를 설정한다. 진행 중이던 `processQueue`는 요청 종료 시 세션 ID 불일치만 보고 정리 없이 끝나, 생성·취소 플래그와 전역 `generatingMode='scene'`가 남았다. 취소 없이 씬 상세의 생성 버튼으로 세션이 교체된 경우에도 새 세션을 시작할 주체가 없어 같은 방식으로 멈췄다. 취소하지 않은 예외 종료도 `generatingMode`를 남겼다.
+- **지켜야 할 invariant:** `isProcessing`을 가진 요청이 잠금의 유일한 owner다. 요청이 끝나면 취소 상태는 세션 ID가 달라도 그 owner가 `isGenerating`, `isCancelling`, 스트리밍, 진행 수, `generatingMode`를 함께 정리한다. 취소가 아닌 세션 교체는 새 세션의 상태를 지우지 않고 넘겨주기만 한다. 요청이 끝나기 전에는 잠금을 풀지 않으며, 취소·교체된 세션은 다음 씬과 429 재시도를 시작하지 않는다.
+- **수정:** `useSceneGeneration`의 종료 처리를 `finishGeneration`(실행 종료)과 `releaseRequest`(요청 종료 시 owner 판정)로 모았다. store의 취소 의미, 저장 구조, 통신 계층은 바꾸지 않았다.
+- **과거 rollback:** `070ac476`은 같은 날의 연속 취소 수정(`3c4cca7`~`90b6019`)을 되돌렸다. 커밋에 이유는 적혀 있지 않다. 그 묶음은 AbortController 전달, 세션 ID 생성 방식, 단축키 취소까지 함께 바꿨으며, 이번 수정은 그 변경을 다시 도입하지 않는다.
+- **검증:** `node scripts/check-scene-cancellation.mjs`가 실제 hook과 scene store action을 메모리에서 실행하고 React 스케줄링·저장소·이미지 요청만 대체한다. 정상 완료, 예외, 취소 후 성공·오류·429, 지연 중 취소, 취소 뒤 새 생성, 요청 중 세션 교체를 검사한다. 수정 전 hook은 취소 후 성공·오류와 세션 교체에서 실패한다. 실서버 요청과 설치판 실행은 하지 않았다.
+- **Do not "fix" by:** 타임아웃이나 버튼에서 강제로 잠금 해제하기, 세션 ID 불일치만으로 정리를 건너뛰기, 오래된 작업에서 조건 없이 `setIsGenerating(false)` 호출하기.
+- **남은 경계:** 취소는 여전히 실제 통신을 중단하지 않고 요청 종료를 기다린다. 다중 계정 동시 생성 검토 시에도 해당 작업/계정 owner만 정리해야 하며, 전역 생성 모드의 충돌 검사만 제거하는 방식은 금지한다.
+
+### 씬 생성 시드는 시드칸이 소유한다 (2026-12-28)
+
+- **증상/원인:** 메인 생성은 사용한 시드를 generation store의 `seed`에 저장하지만, 씬은 지역 변수로만 정해 요청에 넣었다. 그래서 시드칸에 실제 시드가 보이지 않고, 생성 후 고정하면 다른 값이 고정됐다. 고정된 시드가 0이면 씬마다 새 시드를 뽑았다.
+- **지켜야 할 invariant:** PC 씬 생성은 요청에 쓴 시드를 `seed`에 저장한다. 원격 설정으로 실행한 생성은 PC 시드칸을 바꾸지 않는다. `activeImageSeed`는 메인 화면 이미지의 표시값이므로 씬이 바꾸지 않으며, 히스토리의 시드 비교는 `activeImageSeed ?? seed`를 기준으로 한다.
+- **검증:** `node --experimental-strip-types scripts/check-remote-scenes.mjs`에서 고정, 생성 후 고정, 고정된 0, 원격 설정을 실제 `generateSceneImage`로 검사한다. 히스토리 표시는 앱 화면에서 확인하지 않았다.
 
 ### 콘솔 씬 스택 / 캐릭터 ZIP의 비파괴 경계 (2026-11-08)
 
@@ -831,6 +839,19 @@ Codex는 회귀/인접 버그 작업 전에 관련 키워드를 검색한다.
 - **Regression coverage:** npm run check:shortcuts에서 /web route 및 editable target guard를 확인한다.
 - **Do not "fix" by:** 외부 페이지의 keydown을 앱에 전달하거나, 웹 탭의 모든 키 입력에서 editable guard를 해제하기.
 - **Related:** R024; v1.15.1 개발 로그
+
+### R059 — NovelAI 단독 업스케일 요청은 현재 API 계약을 따른다
+
+- **Date:** 2026-12-07
+- **Area:** Tools upscale UI, smart-tools, NovelAI API bridge, Rust `upscale_image`
+- **Symptom:** V5 선택 상태에서 업스케일 요청이 실패한다.
+- **Root cause:** 호출은 API가 공개한 요청 필드 대신 이전의 `width`, `height`, `scale` 필드를 보내고, 선택된 이미지 `model`을 전달하지 않았다.
+- **Evidence:** NovelAI Image API의 현재 `/ai/upscale` 스키마는 `image`, `model`, 선택적 `declared_blur_sigma`를 선언하며 크기·배율 필드는 없다. 일반 Upscale 문서는 4배라고 안내하지만 V5 공식 사이트에서 사용자가 확인한 결과는 2배다. 기존 요청 payload는 Rust `UpscalePayload`에서 직렬화된다.
+- **Invariant to preserve:** `image.novelai.net/ai/upscale`에는 입력 이미지와 현재 생성 store의 선택 모델을 보낸다. 크기·배율 값은 요청에 보내지 않고 UI도 고정 배율을 단정하지 않는다. ZIP response extractor를 유지하려면 요청의 Accept 형식을 ZIP으로 고정한다.
+- **Fix:** TypeScript→Tauri command→Rust payload 전 구간에서 model을 전달하고, 문서에 없는 legacy fields와 서버가 받지 않는 2x/4x 선택 UI를 제거한다.
+- **Regression coverage:** Rust payload serialization test는 image/model만 포함하는 wire body를 확인한다. 공식 API schema를 확인했다. 실제 계정 API 호출 및 V4.5 실행은 이 변경에서 테스트하지 않았다.
+- **Do not "fix" by:** 없는 `scale` 필드에 의존하거나 선택 모델을 보내지 않고 서버 기본값을 추측하기.
+- **Related:** v1.15.2 개발 로그; NovelAI Image API schema
 
 ### R-XXX — 짧은 제목
 

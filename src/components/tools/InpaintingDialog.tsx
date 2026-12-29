@@ -9,6 +9,7 @@ import { useToolsStore } from '@/stores/tools-store'
 import { useTranslation } from 'react-i18next'
 import { Paintbrush, Eraser, Redo, Undo, Trash2, Save, ZoomIn, ZoomOut, RotateCcw, Circle, Square } from 'lucide-react'
 import { appendBoundedHistory, getHistoryShortcut } from '@/lib/utils'
+import { getInpaintingBrushGeometry, INPAINTING_GRID_SIZE as GRID_SIZE } from '@/lib/inpainting-brush'
 
 interface InpaintingDialogProps {
     open: boolean
@@ -17,7 +18,6 @@ interface InpaintingDialogProps {
     onMaskSaved?: () => void
 }
 
-const GRID_SIZE = 8
 const MAX_UNDO_STEPS = 50
 
 interface MaskHistoryAction {
@@ -268,12 +268,16 @@ export function InpaintingDialog({ open, onOpenChange, sourceImage: propSourceIm
 
     // Fill brush area (multiple grid cells based on brush size)
     const fillBrushArea = (ctx: CanvasRenderingContext2D, gx: number, gy: number, erase: boolean) => {
-        const brushGridSize = Math.max(1, Math.floor(brushSize[0] / GRID_SIZE))
-        const halfBrush = Math.floor(brushGridSize / 2)
+        const { cellCount, startOffset, centerOffset } = getInpaintingBrushGeometry(brushSize[0])
+        const radius = cellCount / 2
 
-        for (let offsetY = -halfBrush; offsetY <= halfBrush; offsetY++) {
-            for (let offsetX = -halfBrush; offsetX <= halfBrush; offsetX++) {
-                if (brushShape === 'circle' && offsetX * offsetX + offsetY * offsetY > halfBrush * halfBrush) continue
+        for (let row = 0; row < cellCount; row++) {
+            const offsetY = startOffset + row
+            for (let column = 0; column < cellCount; column++) {
+                const offsetX = startOffset + column
+                const distanceX = offsetX - centerOffset
+                const distanceY = offsetY - centerOffset
+                if (brushShape === 'circle' && distanceX * distanceX + distanceY * distanceY > radius * radius) continue
 
                 const targetGx = gx + offsetX
                 const targetGy = gy + offsetY
@@ -414,16 +418,14 @@ export function InpaintingDialog({ open, onOpenChange, sourceImage: propSourceIm
         if (!canvas || !cursor) return
 
         const rect = canvas.getBoundingClientRect()
-        const brushGridSize = Math.max(1, Math.floor(inpaintingBrushSize / GRID_SIZE))
-        const brushRadius = Math.floor(brushGridSize / 2)
-        const brushPixels = (brushRadius * 2 + 1) * GRID_SIZE
+        const { centerOffset, pixelSize } = getInpaintingBrushGeometry(inpaintingBrushSize)
         const canvasX = (e.clientX - rect.left) * (canvas.width / rect.width)
         const canvasY = (e.clientY - rect.top) * (canvas.height / rect.height)
         const { gx, gy } = pixelToGrid(canvasX, canvasY, canvas.width, canvas.height)
-        const centerX = (gx * GRID_SIZE + GRID_SIZE / 2) * (rect.width / canvas.width)
-        const centerY = (gy * GRID_SIZE + GRID_SIZE / 2) * (rect.height / canvas.height)
-        cursor.style.width = `${brushPixels * (rect.width / canvas.width)}px`
-        cursor.style.height = `${brushPixels * (rect.height / canvas.height)}px`
+        const centerX = (gx * GRID_SIZE + GRID_SIZE / 2 + centerOffset * GRID_SIZE) * (rect.width / canvas.width)
+        const centerY = (gy * GRID_SIZE + GRID_SIZE / 2 + centerOffset * GRID_SIZE) * (rect.height / canvas.height)
+        cursor.style.width = `${pixelSize * (rect.width / canvas.width)}px`
+        cursor.style.height = `${pixelSize * (rect.height / canvas.height)}px`
         cursor.style.transform = `translate(${centerX}px, ${centerY}px) translate(-50%, -50%)`
         cursor.style.borderColor = erase ? 'rgba(248, 113, 113, 0.95)' : 'rgba(255, 255, 255, 0.9)'
         cursor.style.backgroundColor = erase ? 'rgba(248, 113, 113, 0.1)' : 'rgba(99, 102, 241, 0.1)'

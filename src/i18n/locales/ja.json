@@ -40,7 +40,7 @@
   },
   "announcement": {
     "title": "お知らせ",
-    "body": "• Danbooruタグのコピーが正常に行われない問題を修正しました。\n\n• プロンプトをブロック単位で有効/無効に切り替える機能を追加しました。",
+    "body": "• シーン生成を途中でキャンセルできない問題を修正しました。\n\n• シーンで使用したシードがパラメータ画面のシードと一致しない問題を修正しました。",
     "confirm": "確認しました"
   },
   "app": {
@@ -618,7 +618,7 @@
     "brushSize": "ブラシサイズ",
     "reset": "リセット",
     "upscale": "アップスケール",
-    "upscaleDesc": "選択した倍率で解像度を上げます",
+    "upscaleDesc": "選択中のモデルでアップスケールします",
     "rembgDesc": "被写体だけを残して背景を透明にします",
     "lineart": "ラインアート",
     "lineartDesc": "きれいな線画を抽出します",
@@ -631,9 +631,9 @@
     "declutter": "画像整理",
     "declutterDesc": "不要な画像要素を削除します",
     "mosaicDesc": "ブラシで塗った領域を隠します",
-    "startUpscale": "4倍アップスケール開始",
+    "startUpscale": "アップスケール開始",
     "upscaleComplete": "アップスケール完了",
-    "upscaleCompleteDesc": "画像が4倍に拡大されました。",
+    "upscaleCompleteDesc": "画像のアップスケールが完了しました。",
     "dropToLoad": "ドロップして読み込み",
     "drawOver": "描き込み",
     "drawOverDesc": "ソリッドペン、ぼかし、消しゴムで画像を編集",

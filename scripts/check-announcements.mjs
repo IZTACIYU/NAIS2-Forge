@@ -67,13 +67,13 @@ const release = loadComponent('src/components/AnnouncementDialog.tsx').Announcem
 const development = loadComponent('src/components/AnnouncementDialog.tsx', true).AnnouncementDialog
 assert.equal(renderToStaticMarkup(release()), '', 'Do not display before settings hydration')
 hydrated = true
-assert.ok(renderToStaticMarkup(release()).includes('단부루 태그 복사'), 'A previous notice acknowledgement must not hide the new notice')
+assert.ok(renderToStaticMarkup(release()).includes('씬 생성 도중 취소'), 'A previous notice acknowledgement must not hide the new notice')
 findButton(development()).props.onClick()
-assert.equal(settings.acknowledgedAnnouncementId, '1.15.1-feature-summary-dev')
+assert.equal(settings.acknowledgedAnnouncementId, '1.15.2-feature-summary-dev')
 assert.equal(renderToStaticMarkup(development()), '')
 assert.notEqual(renderToStaticMarkup(release()), '', 'Development acknowledgement must not hide release notice')
 findButton(release()).props.onClick()
-assert.equal(settings.acknowledgedAnnouncementId, '1.15.1-feature-summary')
+assert.equal(settings.acknowledgedAnnouncementId, '1.15.2-feature-summary')
 assert.equal(renderToStaticMarkup(release()), '')
 assert.equal(writes, 2)
 assert.equal(settings.savePath, original.savePath)
@@ -82,16 +82,16 @@ assert.deepEqual(settings.otherSetting, original.otherSetting)
 const remote = loadComponent('src/components/RemoteControl.tsx', false, true).RemoteControl
 const noticePhrases = {
     ko: [
-        '단부루 태그 복사가 제대로 수행되지 않던 문제를 해결했습니다.',
-        '프롬프트를 블록단위로 활성 여부를 조절하는 기능이 추가됐습니다.',
+        '씬 생성 도중 취소가 되지 않던 문제를 해결했습니다.',
+        '씬에서 사용한 시드가 파라미터 창의 시드와 일치하지 않던 문제를 해결했습니다.',
     ],
     en: [
-        'Fixed an issue that prevented Danbooru tag copying from working correctly.',
-        'Added the ability to enable or disable prompts by block.',
+        'Fixed an issue that prevented scene generation from being cancelled partway through.',
+        'Fixed an issue where the seed used in scenes did not match the seed in the parameter panel.',
     ],
     ja: [
-        'Danbooruタグのコピーが正常に行われない問題を修正しました。',
-        'プロンプトをブロック単位で有効/無効に切り替える機能を追加しました。',
+        'シーン生成を途中でキャンセルできない問題を修正しました。',
+        'シーンで使用したシードがパラメータ画面のシードと一致しない問題を修正しました。',
     ],
 }
 for (language of ['ko', 'en', 'ja']) {
