@@ -2,7 +2,7 @@
   "scenePrivate": {
     "console": "Console",
     "command": "Command",
-    "invalidCommand": "Unsupported command. Use scene.stack or scene.czip followed by on/off.",
+    "invalidCommand": "Unsupported command. Use a listed command followed by on/off.",
     "notReady": "Settings are loading. Try again when loading finishes.",
     "characterZip": "Export character ZIPs",
     "reading": "Reading character metadata…",
@@ -40,7 +40,7 @@
   },
   "announcement": {
     "title": "Notice",
-    "body": "• Fixed an issue that prevented scene generation from being cancelled partway through.\n\n• Fixed an issue where the seed used in scenes did not match the seed in the parameter panel.",
+    "body": "• Added an archive for scene presets.\n  Hide presets you rarely use from the list and restore them at any time. Scenes and image links are kept.\n\n• Added a button to turn character positions on or off in multi-character scenes.\n  Turning it off in the character position window keeps the positions you set but does not apply them to generation. The setting is shared by all scenes.",
     "confirm": "I understand"
   },
   "app": {
@@ -220,7 +220,17 @@
     "noImages": "No generated images",
     "applyResolution": "Apply resolution to selected scenes",
     "gridColumnsDesc": "Change grid column count",
-    "deletePreset": "Delete Preset"
+    "deletePreset": "Delete Preset",
+    "archive": "Archive",
+    "archiveDescription": "Archived presets are only hidden from the list. Their scenes and image links are kept.",
+    "sendToArchive": "Send to archive",
+    "sendCurrentToArchive": "Send current preset to archive",
+    "restorePreset": "Restore",
+    "archiveEmpty": "The archive is empty",
+    "archiveSummary": "Scenes {{scenes}} · Images {{images}}",
+    "presetArchived": "Sent \"{{name}}\" to the archive",
+    "archiveNameConflict": "The archive has a preset, \"{{name}}\", with the same folder name. Use a different name.",
+    "confirmDeletePreset": "Delete the preset \"{{name}}\"?"
   },
   "sceneSequence": {
     "shortTitle": "Queue Repeat",
@@ -308,6 +318,7 @@
     "cycleGender": "Cycle gender",
     "position": "Character position",
     "clearPosition": "Clear position",
+    "positionToggle": "Enable multi-character scene positions",
     "enable": "Enable multi-character slot",
     "disable": "Disable multi-character slot"
   },

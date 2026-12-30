@@ -148,7 +148,7 @@ export async function generateSceneImage(options: {
         latestPromptStore.characters,
     )
     const multiCharacterPositionMap = getSceneMultiCharacterPositionMap(
-        slots,
+        latestSettingsStore.sceneMultiCharacterPositionEnabled ? slots : undefined,
         characterPrompts,
         latestPromptStore.characters,
     )

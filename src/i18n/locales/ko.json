@@ -2,7 +2,7 @@
   "scenePrivate": {
     "console": "콘솔",
     "command": "명령어",
-    "invalidCommand": "지원하지 않는 명령어입니다. scene.stack 또는 scene.czip 뒤에 on/off를 입력하세요.",
+    "invalidCommand": "지원하지 않는 명령어입니다. 표시된 명령어 뒤에 on/off를 입력하세요.",
     "notReady": "설정을 불러오는 중입니다. 완료 후 다시 입력해 주세요.",
     "characterZip": "캐릭터별 ZIP 내보내기",
     "reading": "캐릭터 메타데이터 확인 중…",
@@ -40,7 +40,7 @@
   },
   "announcement": {
     "title": "공지",
-    "body": "• 씬 생성 도중 취소가 되지 않던 문제를 해결했습니다.\n\n• 씬에서 사용한 시드가 파라미터 창의 시드와 일치하지 않던 문제를 해결했습니다.",
+    "body": "• 씬 프리셋 아카이브 기능을 추가했습니다.\n  자주 쓰지 않는 프리셋을 목록에서 숨기고 언제든 되돌릴 수 있습니다. 씬과 이미지 연결은 그대로 유지됩니다.\n\n• 다인 씬 캐릭터의 위치 지정을 켜고 끄는 버튼을 추가했습니다.\n  캐릭터 위치 창에서 끄면 지정한 위치는 남겨 두고 생성에만 적용하지 않습니다. 모든 씬에 공통으로 적용됩니다.",
     "confirm": "확인했습니다"
   },
   "app": {
@@ -220,7 +220,17 @@
     "noImages": "생성된 이미지가 없습니다",
     "applyResolution": "선택한 씬에 해상도 적용",
     "gridColumnsDesc": "그리드 열 개수 변경",
-    "deletePreset": "프리셋 삭제"
+    "deletePreset": "프리셋 삭제",
+    "archive": "아카이브",
+    "archiveDescription": "아카이브로 보낸 프리셋은 목록에서만 숨겨지며 씬과 이미지 연결은 그대로 보관됩니다.",
+    "sendToArchive": "아카이브로 보내기",
+    "sendCurrentToArchive": "현재 프리셋을 아카이브로 보내기",
+    "restorePreset": "되돌리기",
+    "archiveEmpty": "아카이브가 비어 있습니다",
+    "archiveSummary": "씬 {{scenes}}개 · 이미지 {{images}}장",
+    "presetArchived": "\"{{name}}\" 프리셋을 아카이브로 보냈습니다",
+    "archiveNameConflict": "아카이브에 저장 폴더명이 같은 \"{{name}}\" 프리셋이 있습니다. 다른 이름을 사용해 주세요.",
+    "confirmDeletePreset": "\"{{name}}\" 프리셋을 삭제하시겠습니까?"
   },
   "sceneSequence": {
     "shortTitle": "\ud050 \ubc18\ubcf5",
@@ -308,6 +318,7 @@
     "cycleGender": "성별 전환",
     "position": "캐릭터 위치",
     "clearPosition": "위치 해제",
+    "positionToggle": "다인 씬 캐릭터 위치 기능 활성화",
     "enable": "다인 캐릭터 활성화",
     "disable": "다인 캐릭터 비활성화"
   },

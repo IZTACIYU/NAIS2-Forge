@@ -7,6 +7,8 @@ import * as memory from '../src/lib/model-option-memory.ts'
 import { pickRemoteSettings, validateRemoteSettings, validateRemoteBatch, remoteGenerationCost } from '../src/lib/remote-generation.ts'
 
 let state, persisted, writes = [], requests = [], events = [], images = []
+const settings = { autoSave: false, imageFormat: 'png', useStreaming: false, generationDelay: 0, generationDelayJitter: 0 }
+const files = []
 const refs = { characterImages: [], vibeImages: [], releaseImageData() {} }
 const auth = { token: 'test-token', isVerified: true, refreshAnlas() {}, runGenerationWithAccountFallback: action => action(auth.token) }
 const module = { exports: {} }
@@ -27,8 +29,11 @@ vm.runInNewContext(code, {
     } }
     if (name === 'zustand/middleware') return { persist: (init, config) => { init.partialize = config.partialize; return init }, createJSONStorage: () => ({}) }
     if (name.endsWith('/auth-store')) return { useAuthStore: { getState: () => auth } }
-    if (name.endsWith('/settings-store')) return { useSettingsStore: { getState: () => ({ autoSave: false, imageFormat: 'png', useStreaming: false, generationDelay: 0, generationDelayJitter: 0 }) } }
+    if (name.endsWith('/settings-store')) return { useSettingsStore: { getState: () => settings } }
+    if (name === '@tauri-apps/plugin-fs') return { BaseDirectory: { Picture: 1 }, exists: async () => true, mkdir: async () => {}, writeFile: async path => { files.push(path) } }
+    if (name === '@tauri-apps/api/path') return { join: async (...parts) => parts.join('/'), pictureDir: async () => '/pictures' }
     if (name.endsWith('/character-store')) return { useCharacterStore: { getState: () => refs } }
+    if (name.endsWith('/v5-reference-store')) return { useV5ReferenceStore: { getState: () => refs } }
     if (name.endsWith('/character-prompt-store')) return { useCharacterPromptStore: { getState: () => ({ characters: [], groups: [], positionEnabled: false }) } }
     if (name.endsWith('/model-capabilities')) return capabilities
     if (name.endsWith('/model-option-memory')) return memory
@@ -81,4 +86,17 @@ Object.assign(state, { sourceImage: null, mask: null, i2iMode: 'inpaint', inpain
 await store.getState().generate({ batchCount: 1 })
 assert.ok(!requests[0].positiveParts.some(part => part.value === 'inactive inpaint'))
 assert.equal(state.i2iMode, 'inpaint', 'inactive mode detection must not reset persisted settings')
-console.log('Remote generation checks passed: request-local settings/seed, per-image batch delivery, unchanged PC serialization, local generation, revoke, allowlist and costs.')
+// Auto-saved names: generation type prefix stays by default and is dropped by image.plainname.
+Object.assign(settings, { autoSave: true, savePath: 'out' })
+for (const [mode, source, prefix] of [
+  ['main', { sourceImage: null, mask: null, i2iMode: null }, ''],
+  ['i2i', { sourceImage: 'data:image/png;base64,eA==', mask: null, i2iMode: 'i2i' }, 'I2I_'],
+  ['inpaint', { sourceImage: 'data:image/png;base64,eA==', mask: 'data:image/png;base64,eA==', i2iMode: 'inpaint' }, 'INPAINT_'],
+]) for (const imageFormat of ['png', 'webp']) for (const useAbsolutePath of [false, true]) for (const plain of [undefined, false, true]) {
+  Object.assign(settings, { imageFormat, useAbsolutePath, consolePlainImageNamesEnabled: plain })
+  Object.assign(state, source); files.length = 0
+  await store.getState().generate({ batchCount: 1 })
+  assert.equal(files.length, 1, mode)
+  assert.match(files[0], new RegExp(`^out/NAIS_${plain ? '' : prefix}\\d+\\.${imageFormat}$`))
+}
+console.log('Remote generation checks passed: saved image names, request-local settings/seed, per-image batch delivery, unchanged PC serialization, local generation, revoke, allowlist and costs.')

@@ -24,6 +24,7 @@
     "check:remote-relay": "node scripts/check-remote-relay.mjs",
     "check:scene-queue-order": "node --experimental-strip-types scripts/check-scene-queue-order.mjs",
     "check:scene-copy-name": "node --experimental-strip-types scripts/check-scene-copy-name.mjs",
+    "check:scene-archive": "node scripts/check-scene-archive.mjs",
     "check:scene-preset-rename": "node --experimental-strip-types scripts/check-scene-preset-rename.mjs",
     "check:scene-image-selection": "node --experimental-strip-types scripts/check-scene-image-selection.mjs",
     "check:scene-review-generation": "node --experimental-strip-types scripts/check-scene-review-generation.mjs",

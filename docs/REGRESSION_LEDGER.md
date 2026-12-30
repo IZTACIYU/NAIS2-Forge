@@ -853,6 +853,27 @@ Codex는 회귀/인접 버그 작업 전에 관련 키워드를 검색한다.
 - **Do not "fix" by:** 없는 `scale` 필드에 의존하거나 선택 모델을 보내지 않고 서버 기본값을 추측하기.
 - **Related:** v1.15.2 개발 로그; NovelAI Image API schema
 
+### R060 — 씬 프리셋 아카이브는 목록 표시만 숨긴다
+
+- **Date:** 2026-12-30
+- **Area:** scene store, 프리셋 드롭다운, 씬 이동 대상, 원격 씬 목록, 전체 백업
+- **Symptom/Risk:** 보관된 프리셋을 별도 저장소로 옮기거나 데이터 처리 경로에서도 제외하면 백업 누락, 저장 위치 이전 시 경로 갱신 누락, 이미지 연결 유실이 생긴다. 숨겨진 프리셋과 같은 폴더명을 쓰면 씬 이름 변경이 공유 폴더를 옮겨 보관된 이미지 연결을 깨뜨릴 수 있다.
+- **Invariant to preserve:** 보관은 `ScenePreset.archived` 선택 필드 하나이며, 필드가 없으면 보관되지 않은 것으로 읽는다. 프리셋은 같은 `presets` 배열과 순서에 남는다. 선택용 목록에서만 제외하고 백업, 경로 이전, 폴더 충돌 검사, 이미지 소유 검사, 무결성 검사는 항상 전체 배열을 사용한다. 기본 프리셋은 활성 프리셋의 대체 대상이므로 보관하지 않는다.
+- **Fix:** 보관·되돌리기를 store action 하나로 처리하고, 드롭다운 순서 변경은 전체 배열 index로 계산한다. 새 프리셋과 이름 변경은 보관된 프리셋의 폴더명과 겹치면 화면에서 안내하고 막는다.
+- **Regression coverage:** `npm run check:scene-archive`가 실제 store와 백업·복원 코드로 보관→재시작→백업→복원→되돌리기, 필드 없는 기존 데이터, 활성·기본·생성 중 보관, 복제·삭제, 폴더명 충돌을 검사한다.
+- **Do not "fix" by:** 보관된 프리셋을 별도 key로 옮기거나, store 전체에서 미리 필터링한 배열을 데이터 처리 경로에 넘기기.
+- **Related:** R-004, R-025, R-041; v1.16.0 개발 로그
+
+### R061 — 드롭다운 안의 중첩 메뉴는 non-modal로 연다
+
+- **Date:** 2026-12-30
+- **Area:** 씬 프리셋 드롭다운, Radix DropdownMenu, 툴팁
+- **Symptom/Risk:** 드롭다운 안의 행 메뉴도 modal이면 두 메뉴가 동시에 닫힐 때(복제·삭제) `body`에 `pointer-events: none`이 남아 화면 전체를 클릭할 수 없다. 툴팁의 z-index가 드롭다운보다 낮으면 드롭다운 안 버튼의 툴팁이 가려진다.
+- **Root cause:** Radix DismissableLayer는 modal layer가 하나일 때만 `pointer-events`를 복원하는데, 함께 unmount되면 둘 다 복원을 건너뛴다.
+- **Invariant to preserve:** 열린 드롭다운 안의 중첩 메뉴는 `modal={false}`를 유지한다. 공통 툴팁의 z-index는 드롭다운보다 높아야 한다.
+- **Regression coverage:** 화면에서 행 메뉴로 복제·삭제한 뒤 다른 버튼이 눌리는지 확인한다.
+- **Do not "fix" by:** 닫힌 뒤 `body` style을 직접 지우거나 메뉴를 시간차로 닫기.
+
 ### R-XXX — 짧은 제목
 
 - **Date:** YYYY-MM-DD

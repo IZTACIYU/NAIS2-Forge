@@ -662,7 +662,7 @@ export const useGenerationStore = create<GenerationState>()(
                             })
 
                             // Save Image: Try Tauri FS first, fallback to browser
-                            const { savePath, autoSave, useAbsolutePath } = useSettingsStore.getState()
+                            const { savePath, autoSave, useAbsolutePath, consolePlainImageNamesEnabled } = useSettingsStore.getState()
 
                             if (autoSave) {
                                 try {
@@ -672,12 +672,14 @@ export const useGenerationStore = create<GenerationState>()(
                                         bytes[j] = binaryString.charCodeAt(j)
                                     }
 
-                                    // Determine generation type prefix
+                                    // Determine generation type prefix unless plain names are requested
                                     let typePrefix = ''
-                                    if (mask) {
-                                        typePrefix = 'INPAINT_'
-                                    } else if (sourceImage) {
-                                        typePrefix = 'I2I_'
+                                    if (!consolePlainImageNamesEnabled) {
+                                        if (mask) {
+                                            typePrefix = 'INPAINT_'
+                                        } else if (sourceImage) {
+                                            typePrefix = 'I2I_'
+                                        }
                                     }
                                     const fileExt = imageFormat === 'webp' ? 'webp' : 'png'
                                     const fileName = `NAIS_${typePrefix}${Date.now()}.${fileExt}`

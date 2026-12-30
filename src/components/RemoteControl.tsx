@@ -219,7 +219,8 @@ export function RemoteControl() {
                 if (typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page >= totalPages) throw new Error('Invalid page')
                 const context = await costContext()
                 const result: RemoteScenePage = {
-                    presets: state.presets.map(({ id, name }) => ({ id, name })), presetId: preset.id, page, totalPages,
+                    // Keep an already open preset listed so the remote selection stays valid after archiving.
+                    presets: state.presets.filter(({ id, archived }) => !archived || id === preset.id).map(({ id, name }) => ({ id, name })), presetId: preset.id, page, totalPages,
                     characters: useCharacterPromptStore.getState().characters.map(character => ({ id: character.id, name: character.name || '', enabled: character.enabled })),
                     scenes: [],
                 }

@@ -6,6 +6,7 @@ import type { CharacterGender } from '@/lib/character-gender'
 import type { SceneExportNamePart } from '@/lib/scene-export-name'
 import type { PromptWhitespaceMode } from '@/lib/prompt-formatting'
 import type { CharacterPositionMode } from '@/lib/character-position-grid'
+import type { ConsoleFeature } from '@/lib/scene-feature-command'
 import type { SceneCharacterAdditionMode } from './scene-store'
 
 export interface CustomResolution {
@@ -39,6 +40,7 @@ interface SettingsState {
     acknowledgedAnnouncementId: string
     consoleSceneStacksEnabled: boolean
     consoleCharacterZipEnabled: boolean
+    consolePlainImageNamesEnabled: boolean  // Omit INPAINT_/I2I_ from generated image names
 
     // Gemini API settings
     geminiApiKey: string
@@ -72,6 +74,7 @@ interface SettingsState {
     sceneCharacterAdditionMode: SceneCharacterAdditionMode
     expertSceneMultiCharacterEnabled: boolean
     sceneMultiCharacterGenderSelectionMode: 'dropdown' | 'portrait'
+    sceneMultiCharacterPositionEnabled: boolean  // Off keeps slot positions but ignores them when generating
     expertSceneExportNameEnabled: boolean
     sceneExportNamePart: SceneExportNamePart
     expertSceneRandomCharactersEnabled: boolean
@@ -116,7 +119,7 @@ interface SettingsState {
     setGenerationDelay: (delay: number) => void
     setGenerationDelayJitter: (delay: number) => void
     acknowledgeAnnouncement: (id: string) => void
-    setConsoleFeature: (feature: 'stack' | 'czip', enabled: boolean) => void
+    setConsoleFeature: (feature: ConsoleFeature, enabled: boolean) => void
     setGeminiApiKey: (key: string) => void
     setLibraryPath: (path: string, useAbsolute?: boolean) => void
     setImageFormat: (format: 'png' | 'webp') => void
@@ -141,6 +144,7 @@ interface SettingsState {
     setSceneCharacterAdditionMode: (mode: SceneCharacterAdditionMode) => void
     setExpertSceneMultiCharacterEnabled: (enabled: boolean) => void
     setSceneMultiCharacterGenderSelectionMode: (mode: 'dropdown' | 'portrait') => void
+    setSceneMultiCharacterPositionEnabled: (enabled: boolean) => void
     setExpertSceneExportNameEnabled: (enabled: boolean) => void
     setSceneExportNamePart: (part: SceneExportNamePart) => void
     setExpertSceneRandomCharactersEnabled: (enabled: boolean) => void
@@ -178,6 +182,7 @@ export const useSettingsStore = create<SettingsState>()(
             acknowledgedAnnouncementId: '',
             consoleSceneStacksEnabled: false,
             consoleCharacterZipEnabled: false,
+            consolePlainImageNamesEnabled: false,
             geminiApiKey: '', // Default: empty
             libraryPath: 'NAIS_Library', // Default: relative to Pictures folder
             useAbsoluteLibraryPath: false, // Default: relative to Pictures folder
@@ -203,6 +208,7 @@ export const useSettingsStore = create<SettingsState>()(
             sceneCharacterAdditionMode: 'preset',
             expertSceneMultiCharacterEnabled: false,
             sceneMultiCharacterGenderSelectionMode: 'dropdown',
+            sceneMultiCharacterPositionEnabled: true,
             expertSceneExportNameEnabled: false,
             sceneExportNamePart: 'prefix',
             expertSceneRandomCharactersEnabled: false,
@@ -265,7 +271,9 @@ export const useSettingsStore = create<SettingsState>()(
             acknowledgeAnnouncement: (acknowledgedAnnouncementId) => set({ acknowledgedAnnouncementId }),
             setConsoleFeature: (feature, enabled) => set(feature === 'stack'
                 ? { consoleSceneStacksEnabled: enabled }
-                : { consoleCharacterZipEnabled: enabled }),
+                : feature === 'czip'
+                    ? { consoleCharacterZipEnabled: enabled }
+                    : { consolePlainImageNamesEnabled: enabled }),
             setGeminiApiKey: (key) => set({ geminiApiKey: key }),
             setLibraryPath: (libraryPath, useAbsolute) => set({
                 libraryPath,
@@ -293,6 +301,7 @@ export const useSettingsStore = create<SettingsState>()(
             setSceneCharacterAdditionMode: (sceneCharacterAdditionMode) => set({ sceneCharacterAdditionMode }),
             setExpertSceneMultiCharacterEnabled: (expertSceneMultiCharacterEnabled) => set({ expertSceneMultiCharacterEnabled }),
             setSceneMultiCharacterGenderSelectionMode: (sceneMultiCharacterGenderSelectionMode) => set({ sceneMultiCharacterGenderSelectionMode }),
+            setSceneMultiCharacterPositionEnabled: (sceneMultiCharacterPositionEnabled) => set({ sceneMultiCharacterPositionEnabled }),
             setExpertSceneExportNameEnabled: (expertSceneExportNameEnabled) => set({ expertSceneExportNameEnabled }),
             setSceneExportNamePart: (sceneExportNamePart) => set({ sceneExportNamePart }),
             setExpertSceneRandomCharactersEnabled: (expertSceneRandomCharactersEnabled) => set({ expertSceneRandomCharactersEnabled }),

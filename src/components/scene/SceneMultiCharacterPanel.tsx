@@ -44,6 +44,8 @@ export function SceneMultiCharacterPanel({ slots, onChange, width, height, embed
     const genderSelectionMode = useSettingsStore(state => state.sceneMultiCharacterGenderSelectionMode)
     const positionMode = useSettingsStore(state => state.characterPositionMode)
     const setPositionMode = useSettingsStore(state => state.setCharacterPositionMode)
+    const positionEnabled = useSettingsStore(state => state.sceneMultiCharacterPositionEnabled)
+    const setPositionEnabled = useSettingsStore(state => state.setSceneMultiCharacterPositionEnabled)
     const activeCharacters = useMemo(() => characters.filter(character => character.enabled), [characters])
     const [positionBoardOpen, setPositionBoardOpen] = useState(false)
     const [selectedPositionSlotId, setSelectedPositionSlotId] = useState<string | null>(null)
@@ -140,7 +142,7 @@ export function SceneMultiCharacterPanel({ slots, onChange, width, height, embed
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className={cn('h-8 w-8', positionSlots.some(slot => slot.position) && 'text-primary')}
+                        className={cn('h-8 w-8', positionEnabled && positionSlots.some(slot => slot.position) && 'text-primary')}
                         disabled={positionSlots.length === 0}
                         onClick={() => setPositionBoardOpen(true)}
                         title={t('sceneMultiCharacter.position')}
@@ -328,7 +330,7 @@ export function SceneMultiCharacterPanel({ slots, onChange, width, height, embed
                             {t('sceneMultiCharacter.position')}
                         </DialogTitle>
                     </DialogHeader>
-                    <div className="flex max-h-[85vh] justify-center overflow-hidden rounded-lg border border-border/60 bg-muted/50">
+                    <div className={cn('flex max-h-[85vh] justify-center overflow-hidden rounded-lg border border-border/60 bg-muted/50', !positionEnabled && 'opacity-50')}>
                         <CharacterPositionBoard
                             aspectRatio={boardAspectRatio}
                             mode={positionMode}
@@ -387,6 +389,18 @@ export function SceneMultiCharacterPanel({ slots, onChange, width, height, embed
                             onClick={() => selectedPositionSlot && updateSlot(selectedPositionSlot.id, { position: undefined })}
                         >
                             {t('sceneMultiCharacter.clearPosition')}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant={positionEnabled ? 'default' : 'ghost'}
+                            size="icon"
+                            className="h-7 w-7 shrink-0"
+                            onClick={() => setPositionEnabled(!positionEnabled)}
+                            title={t('sceneMultiCharacter.positionToggle')}
+                            aria-label={t('sceneMultiCharacter.positionToggle')}
+                            aria-pressed={positionEnabled}
+                        >
+                            <MapPin className="h-3.5 w-3.5" />
                         </Button>
                     </div>
                 </DialogContent>

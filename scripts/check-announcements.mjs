@@ -17,7 +17,7 @@ let language = 'ko', hydrated = false, writes = 0, remoteStateIndex = 0
 const qrPreview = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260"><rect width="260" height="260" fill="white"/></svg>').toString('base64')
 const remoteStates = [true, '24', qrPreview, { qrExpiresAt: 1000, accessExpiresAt: 2000 }, null, null, '', true, true]
 const previews = {}
-const original = { savePath: 'keep', acknowledgedAnnouncementId: '1.13.0-feature-summary', otherSetting: { keep: true } }
+const original = { savePath: 'keep', acknowledgedAnnouncementId: '1.15.2-feature-summary', otherSetting: { keep: true } }
 const settings = { ...original, acknowledgeAnnouncement(id) { this.acknowledgedAnnouncementId = id } }
 settings.acknowledgeAnnouncement = settings.acknowledgeAnnouncement.bind(settings)
 const t = key => key.split('.').reduce((value, part) => value?.[part], resources[language]) ?? key
@@ -67,13 +67,13 @@ const release = loadComponent('src/components/AnnouncementDialog.tsx').Announcem
 const development = loadComponent('src/components/AnnouncementDialog.tsx', true).AnnouncementDialog
 assert.equal(renderToStaticMarkup(release()), '', 'Do not display before settings hydration')
 hydrated = true
-assert.ok(renderToStaticMarkup(release()).includes('씬 생성 도중 취소'), 'A previous notice acknowledgement must not hide the new notice')
+assert.ok(renderToStaticMarkup(release()).includes('씬 프리셋 아카이브'), 'A previous notice acknowledgement must not hide the new notice')
 findButton(development()).props.onClick()
-assert.equal(settings.acknowledgedAnnouncementId, '1.15.2-feature-summary-dev')
+assert.equal(settings.acknowledgedAnnouncementId, '1.16.0-feature-summary-dev')
 assert.equal(renderToStaticMarkup(development()), '')
 assert.notEqual(renderToStaticMarkup(release()), '', 'Development acknowledgement must not hide release notice')
 findButton(release()).props.onClick()
-assert.equal(settings.acknowledgedAnnouncementId, '1.15.2-feature-summary')
+assert.equal(settings.acknowledgedAnnouncementId, '1.16.0-feature-summary')
 assert.equal(renderToStaticMarkup(release()), '')
 assert.equal(writes, 2)
 assert.equal(settings.savePath, original.savePath)
@@ -82,16 +82,16 @@ assert.deepEqual(settings.otherSetting, original.otherSetting)
 const remote = loadComponent('src/components/RemoteControl.tsx', false, true).RemoteControl
 const noticePhrases = {
     ko: [
-        '씬 생성 도중 취소가 되지 않던 문제를 해결했습니다.',
-        '씬에서 사용한 시드가 파라미터 창의 시드와 일치하지 않던 문제를 해결했습니다.',
+        '씬 프리셋 아카이브 기능을 추가했습니다.',
+        '다인 씬 캐릭터의 위치 지정을 켜고 끄는 버튼을 추가했습니다.',
     ],
     en: [
-        'Fixed an issue that prevented scene generation from being cancelled partway through.',
-        'Fixed an issue where the seed used in scenes did not match the seed in the parameter panel.',
+        'Added an archive for scene presets.',
+        'Added a button to turn character positions on or off in multi-character scenes.',
     ],
     ja: [
-        'シーン生成を途中でキャンセルできない問題を修正しました。',
-        'シーンで使用したシードがパラメータ画面のシードと一致しない問題を修正しました。',
+        'シーンプリセットのアーカイブ機能を追加しました。',
+        '複数キャラクターシーンの位置指定をオン/オフするボタンを追加しました。',
     ],
 }
 for (language of ['ko', 'en', 'ja']) {

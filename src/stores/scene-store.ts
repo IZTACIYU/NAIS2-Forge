@@ -53,6 +53,8 @@ export interface ScenePreset {
     name: string
     scenes: SceneCard[]
     createdAt: number
+    // Hides the preset from selection lists only. Missing means not archived.
+    archived?: boolean
 }
 
 export interface SceneCharacterSequenceEntry {
@@ -191,6 +193,7 @@ interface SceneState {
     addPreset: (name: string) => void
     duplicatePreset: (id: string) => void
     deletePreset: (id: string) => void
+    setPresetArchived: (id: string, archived: boolean) => void
     renamePreset: (id: string, name: string) => Promise<number>
     reorderPresets: (oldIndex: number, newIndex: number) => void
     setActivePreset: (id: string) => void
@@ -399,7 +402,12 @@ function getScenePersistSnapshot(state: SceneState): PersistedSceneState {
     return snapshot
 }
 
-const DEFAULT_PRESET_ID = 'scene-default'
+export const DEFAULT_PRESET_ID = 'scene-default'
+
+export function findPresetWithSameFolder(presets: ScenePreset[], name: string): ScenePreset | undefined {
+    const folderName = sanitizeSceneFolderName(name, 'Default').toLocaleLowerCase()
+    return presets.find(preset => sanitizeSceneFolderName(preset.name, 'Default').toLocaleLowerCase() === folderName)
+}
 
 const createDefaultPreset = (): ScenePreset => ({
     id: DEFAULT_PRESET_ID,
@@ -470,6 +478,7 @@ export const useSceneStore = create<SceneState>()(
                         name: getUniqueDuplicateName(sourcePreset.name, state.presets.map(preset => preset.name)),
                         scenes: copiedScenes,
                         createdAt: Date.now(),
+                        archived: undefined,
                     }
 
                     return {
@@ -491,6 +500,18 @@ export const useSceneStore = create<SceneState>()(
                 }))
             },
 
+            setPresetArchived: (id, archived) => {
+                set(state => {
+                    // The default preset is the fallback selection, so it must stay visible.
+                    if (archived && (id === DEFAULT_PRESET_ID || state.isGenerating)) return state
+                    if (!state.presets.some(p => p.id === id && !!p.archived !== archived)) return state
+                    return {
+                        presets: state.presets.map(p => p.id === id ? { ...p, archived: archived || undefined } : p),
+                        activePresetId: archived && state.activePresetId === id ? DEFAULT_PRESET_ID : state.activePresetId,
+                    }
+                })
+            },
+
             renamePreset: async (id, name) => {
                 const snapshot = get()
                 const preset = snapshot.presets.find(candidate => candidate.id === id)
@@ -498,10 +519,7 @@ export const useSceneStore = create<SceneState>()(
 
                 const safeOldName = sanitizeSceneFolderName(preset.name, 'Default')
                 const safeNewName = sanitizeSceneFolderName(name, 'Default')
-                if (snapshot.presets.some(candidate =>
-                    candidate.id !== id
-                    && sanitizeSceneFolderName(candidate.name, 'Default').toLocaleLowerCase() === safeNewName.toLocaleLowerCase()
-                )) {
+                if (findPresetWithSameFolder(snapshot.presets.filter(candidate => candidate.id !== id), name)) {
                     throw new Error('같은 저장 폴더명을 사용하는 씬 프리셋이 이미 있습니다.')
                 }
 

@@ -78,6 +78,7 @@ import {
     FolderOpen,
     ChevronDown,
     Ratio,
+    Archive,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useNearViewport } from '@/hooks/use-near-viewport'
@@ -159,7 +160,7 @@ const SceneQueueControls = memo(function SceneQueueControls({ activePresetId, sc
 })
 
 import { Tip } from '@/components/ui/tooltip'
-import { useSceneStore, type SceneImage, type ScenePreset } from '@/stores/scene-store'
+import { DEFAULT_PRESET_ID, findPresetWithSameFolder, useSceneStore, type SceneImage, type ScenePreset } from '@/stores/scene-store'
 import { useGenerationStore } from '@/stores/generation-store'
 import { useCharacterStore } from '@/stores/character-store'
 import { useV5ReferenceStore } from '@/stores/v5-reference-store'
@@ -180,6 +181,7 @@ import { SceneCharacterSequenceDialog } from '@/components/scene/SceneCharacterS
 import { SceneCharacterAdditionDialog } from '@/components/scene/SceneCharacterAdditionDialog'
 import { SceneR2DirectUploadDialog } from '@/components/scene/SceneR2DirectUploadDialog'
 import { SceneReviewDialog } from '@/components/scene/SceneReviewDialog'
+import { SceneArchiveDialog } from '@/components/scene/SceneArchiveDialog'
 import { applySceneReviewDecisions, type SceneReviewDecision, type SceneReviewDecisions } from '@/lib/scene-image-selection'
 
 const dropAnimation = {
@@ -192,21 +194,57 @@ const dropAnimation = {
     }),
 }
 
-function SortablePresetDropdownRow({ preset, isActive, disabled, onSelect, t }: {
+interface PresetQuickActions {
+    onRename: (id: string, name: string) => void
+    onDuplicate: (id: string) => void
+    onArchive: (id: string) => void
+    onDelete: (id: string) => void
+}
+
+function SortablePresetDropdownRow({ preset, isActive, isRenaming, onRenamingChange, disabled, onSelect, onRename, onDuplicate, onArchive, onDelete, t }: PresetQuickActions & {
     preset: ScenePreset
     isActive: boolean
+    isRenaming: boolean
+    onRenamingChange: (id: string | null) => void
     disabled: boolean
     onSelect: () => void
     t: any
 }) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: preset.id })
     const style = { transform: CSS.Transform.toString(transform), transition }
+    const [menuOpen, setMenuOpen] = useState(false)
+    const renameRequestedRef = useRef(false)
+
+    if (isRenaming) {
+        return (
+            // Keep typed keys away from the menu's typeahead and arrow navigation.
+            <div ref={setNodeRef} style={style} className="p-0.5" onKeyDown={event => event.stopPropagation()}>
+                <PresetRenameInput
+                    initialValue={preset.name}
+                    onSave={name => { onRenamingChange(null); onRename(preset.id, name) }}
+                    onCancel={() => onRenamingChange(null)}
+                />
+            </div>
+        )
+    }
+
+    const isDefault = preset.id === DEFAULT_PRESET_ID
+    const quickActions = [
+        { label: t('actions.rename', '이름 변경'), Icon: Pencil, run: () => { renameRequestedRef.current = true; onRenamingChange(preset.id) } },
+        { label: t('scene.duplicate', '복제'), Icon: Copy, run: () => onDuplicate(preset.id) },
+        { label: t('scene.sendToArchive', '아카이브로 보내기'), Icon: Archive, run: () => onArchive(preset.id), unavailable: isDefault },
+        { label: t('scene.deletePreset', '프리셋 삭제'), Icon: Trash2, run: () => onDelete(preset.id), unavailable: isDefault, destructive: true },
+    ]
 
     return (
         <div
             ref={setNodeRef}
             style={style}
-            className={cn('flex items-center rounded-lg', isActive && 'bg-primary/10', isDragging && 'z-10 opacity-50')}
+            className={cn('flex items-center rounded-lg', isActive && 'bg-primary/10', menuOpen && 'bg-accent', isDragging && 'z-10 opacity-50')}
+            onContextMenu={event => {
+                event.preventDefault()
+                if (!disabled) setMenuOpen(true)
+            }}
         >
             <button
                 type="button"
@@ -227,11 +265,50 @@ function SortablePresetDropdownRow({ preset, isActive, disabled, onSelect, t }: 
                 disabled={disabled}
             >
                 <span className="min-w-0 flex-1 truncate">
-                    {preset.id === 'scene-default' ? t('scene.presetDefault', '기본') : preset.name}
+                    {isDefault && preset.name === '기본' ? t('scene.presetDefault', '기본') : preset.name}
                 </span>
                 <span className="text-xs text-muted-foreground">{preset.scenes.length}</span>
                 {isActive && <Check className="h-4 w-4 shrink-0 text-primary" />}
             </button>
+            {/* Non-modal: two modal menus closing together leave the page unclickable (Radix restores body pointer-events only for the last layer). */}
+            <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+                <Tip content={t('scene.presetSettings', '프리셋 설정')}>
+                    <DropdownMenuTrigger asChild>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+                            aria-label={t('scene.presetSettings', '프리셋 설정')}
+                            disabled={disabled}
+                        >
+                            <MoreVertical className="h-4 w-4" />
+                        </Button>
+                    </DropdownMenuTrigger>
+                </Tip>
+                <DropdownMenuContent
+                    side="right"
+                    align="start"
+                    sideOffset={8}
+                    collisionPadding={8}
+                    // Focus belongs to the rename input once it replaces this row.
+                    onCloseAutoFocus={event => {
+                        if (renameRequestedRef.current) event.preventDefault()
+                        renameRequestedRef.current = false
+                    }}
+                >
+                    {quickActions.map(({ label, Icon, run, unavailable, destructive }) => (
+                        <DropdownMenuItem
+                            key={label}
+                            className={cn(destructive && 'text-destructive focus:bg-destructive/10 focus:text-destructive')}
+                            onSelect={run}
+                            disabled={disabled || unavailable}
+                        >
+                            <Icon className="mr-2 h-4 w-4" />
+                            {label}
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
         </div>
     )
 }
@@ -248,7 +325,8 @@ function ScenePresetDropdown({
     onAddPreset,
     disabled,
     t,
-}: {
+    ...quickActions
+}: PresetQuickActions & {
     presets: ScenePreset[]
     activePresetId: string | null
     open: boolean
@@ -266,9 +344,13 @@ function ScenePresetDropdown({
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
     )
 
+    const [renamingId, setRenamingId] = useState<string | null>(null)
+    const visiblePresets = presets.filter(preset => !preset.archived)
+
     const handleDragEnd = (event: DragEndEvent) => {
         const { active, over } = event
         if (over && active.id !== over.id) {
+            // Indexes refer to the full list so archived presets keep their place.
             const oldIndex = presets.findIndex(p => p.id === active.id)
             const newIndex = presets.findIndex(p => p.id === over.id)
             onReorder(oldIndex, newIndex)
@@ -278,22 +360,29 @@ function ScenePresetDropdown({
     const activePreset = presets.find(preset => preset.id === activePresetId)
 
     return (
-        <DropdownMenu open={open} onOpenChange={onOpenChange}>
+        <DropdownMenu open={open} onOpenChange={next => { setRenamingId(null); onOpenChange(next) }}>
             <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="h-10 w-[220px] justify-between rounded-xl border-white/10 bg-transparent px-3 font-normal" disabled={disabled}>
                     <span className="truncate">{activePreset?.name || t('scene.preset')}</span>
                     <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-[420px] w-[220px] overflow-y-auto p-1">
+            <DropdownMenuContent
+                align="start"
+                className="max-h-[420px] w-[260px] overflow-y-auto p-1"
+                onEscapeKeyDown={event => { if (renamingId) event.preventDefault() }}
+            >
                 <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd} modifiers={[restrictToVerticalAxis, restrictToParentElement]}>
-                    <SortableContext items={presets.map(p => p.id)} strategy={verticalListSortingStrategy}>
+                    <SortableContext items={visiblePresets.map(p => p.id)} strategy={verticalListSortingStrategy}>
                         <div className="space-y-0.5">
-                            {presets.map(preset => (
+                            {visiblePresets.map(preset => (
                                 <SortablePresetDropdownRow
+                                    {...quickActions}
                                     key={preset.id}
                                     preset={preset}
                                     isActive={activePresetId === preset.id}
+                                    isRenaming={renamingId === preset.id}
+                                    onRenamingChange={setRenamingId}
                                     disabled={disabled}
                                     onSelect={() => onSelect(preset.id)}
                                     t={t}
@@ -337,6 +426,8 @@ export default function SceneMode() {
     const addPreset = useSceneStore(s => s.addPreset)
     const duplicatePreset = useSceneStore(s => s.duplicatePreset)
     const deletePreset = useSceneStore(s => s.deletePreset)
+    const setPresetArchived = useSceneStore(s => s.setPresetArchived)
+    const moveTargetPresets = presets.filter(preset => preset.id !== activePresetId && !preset.archived)
     const activePreset = useSceneStore(s => s.presets.find(p => p.id === s.activePresetId))
     const scenes = activePreset?.scenes || []
     const [sceneSearch, setSceneSearch] = useState('')
@@ -437,11 +528,15 @@ export default function SceneMode() {
     const presetActionsRef = useRef<HTMLDivElement>(null)
     const fileActionsRef = useRef<HTMLDivElement>(null)
 
-    const handleRenamePreset = (name: string) => {
-        const presetId = activePresetId
-        setIsRenamingPreset(false)
-        if (!presetId) return
+    // A same-named folder would be shared with archived scenes the user cannot see in the list.
+    const reportArchivedNameConflict = (name: string, presetId?: string) => {
+        const conflict = findPresetWithSameFolder(presets.filter(preset => preset.archived && preset.id !== presetId), name)
+        if (conflict) toast({ description: t('scene.archiveNameConflict', { name: conflict.name }), variant: 'destructive' })
+        return !!conflict
+    }
 
+    const handleRenamePreset = (presetId: string, name: string) => {
+        if (reportArchivedNameConflict(name, presetId)) return
         void renamePreset(presetId, name)
             .then(cleanupFailures => {
                 if (cleanupFailures > 0) {
@@ -518,8 +613,15 @@ export default function SceneMode() {
         }
     }
 
+    const handleArchivePreset = (id: string) => {
+        const name = presets.find(preset => preset.id === id)?.name
+        setPresetArchived(id, true)
+        toast({ description: t('scene.presetArchived', { name }) })
+    }
+
     const handleAddPreset = () => {
         if (newPresetName.trim()) {
+            if (reportArchivedNameConflict(newPresetName.trim())) return
             addPreset(newPresetName.trim())
             setNewPresetName('')
             setPresetSelectOpen(false)
@@ -632,7 +734,8 @@ export default function SceneMode() {
     const [showCharacterZip, setShowCharacterZip] = useState(false)
     const characterZipEnabled = useSettingsStore(state => state.consoleCharacterZipEnabled === true)
     const [exportScenesFilter, setExportScenesFilter] = useState<'all' | 'selected'>('all')
-    const [showDeletePresetDialog, setShowDeletePresetDialog] = useState(false)
+    const [presetToDelete, setPresetToDelete] = useState<ScenePreset | null>(null)
+    const [showArchiveDialog, setShowArchiveDialog] = useState(false)
     const [showCharacterSequenceDialog, setShowCharacterSequenceDialog] = useState(false)
     const [sceneCharacterAdditionSceneId, setSceneCharacterAdditionSceneId] = useState<string | null>(null)
     const [showR2DirectUploadDialog, setShowR2DirectUploadDialog] = useState(false)
@@ -784,13 +887,13 @@ export default function SceneMode() {
                         <DropdownMenu>
                             <Tip content={t('scene.moveToPreset', '프리셋으로 이동')}>
                                 <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="icon" className="h-9 w-9" disabled={selectedSceneIds.length === 0 || presets.length < 2}>
+                                    <Button variant="outline" size="icon" className="h-9 w-9" disabled={selectedSceneIds.length === 0 || moveTargetPresets.length === 0}>
                                         <FolderInput className="h-4 w-4" />
                                     </Button>
                                 </DropdownMenuTrigger>
                             </Tip>
                             <DropdownMenuContent className="max-h-[300px] overflow-y-auto">
-                                {presets.filter(p => p.id !== activePresetId).map(p => (
+                                {moveTargetPresets.map(p => (
                                     <DropdownMenuItem key={p.id} onClick={() => moveSelectedScenesToPreset(p.id)}>
                                         <ArrowRight className="mr-2 h-4 w-4" />
                                         {p.name}
@@ -890,7 +993,10 @@ export default function SceneMode() {
                         {isRenamingPreset ? (
                             <PresetRenameInput
                                 initialValue={activePreset?.name || ''}
-                                onSave={handleRenamePreset}
+                                onSave={name => {
+                                    setIsRenamingPreset(false)
+                                    if (activePresetId) handleRenamePreset(activePresetId, name)
+                                }}
                                 onCancel={() => setIsRenamingPreset(false)}
                             />
                         ) : (
@@ -907,6 +1013,13 @@ export default function SceneMode() {
                                 newPresetName={newPresetName}
                                 onNewPresetNameChange={setNewPresetName}
                                 onAddPreset={handleAddPreset}
+                                onRename={handleRenamePreset}
+                                onDuplicate={id => { setPresetSelectOpen(false); duplicatePreset(id) }}
+                                onArchive={handleArchivePreset}
+                                onDelete={id => {
+                                    setPresetSelectOpen(false)
+                                    setPresetToDelete(presets.find(preset => preset.id === id) ?? null)
+                                }}
                                 disabled={isGenerating}
                                 t={t}
                             />
@@ -939,9 +1052,14 @@ export default function SceneMode() {
                                                 <Copy className="h-4 w-4" />
                                             </Button>
                                         </Tip>
-                                        {presets.length > 1 && (
+                                        <Tip content={t('scene.archive', '아카이브')}>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => { setPresetActionsOpen(false); setShowArchiveDialog(true) }} aria-label={t('scene.archive', '아카이브')}>
+                                                <Archive className="h-4 w-4" />
+                                            </Button>
+                                        </Tip>
+                                        {activePreset.id !== DEFAULT_PRESET_ID && (
                                             <Tip content={t('scene.deletePreset', '프리셋 삭제')}>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setShowDeletePresetDialog(true)} disabled={isGenerating}>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setPresetToDelete(activePreset)} disabled={isGenerating}>
                                                     <Trash2 className="h-4 w-4" />
                                                 </Button>
                                             </Tip>
@@ -1212,14 +1330,19 @@ export default function SceneMode() {
             {characterZipEnabled && activePreset && <CharacterZipDialog key={activePreset.id} open={showCharacterZip} onOpenChange={setShowCharacterZip} scenes={scenes} />}
 
             <ConfirmDialog
-                open={showDeletePresetDialog}
-                onOpenChange={setShowDeletePresetDialog}
+                open={!!presetToDelete}
+                onOpenChange={open => { if (!open) setPresetToDelete(null) }}
                 title={t('scene.deletePreset', '프리셋 삭제')}
-                description={t('scene.confirmDeletePreset', '이 프리셋을 삭제하시겠습니까?')}
+                description={t('scene.confirmDeletePreset', { name: presetToDelete?.name })}
                 confirmText={t('common.delete', '삭제')}
                 cancelText={t('common.cancel', '취소')}
                 variant="destructive"
-                onConfirm={() => { if (activePreset) deletePreset(activePreset.id) }}
+                onConfirm={() => { if (presetToDelete) deletePreset(presetToDelete.id) }}
+            />
+            <SceneArchiveDialog
+                open={showArchiveDialog}
+                onOpenChange={setShowArchiveDialog}
+                onArchiveActive={handleArchivePreset}
             />
             <SceneCharacterSequenceDialog
                 open={showCharacterSequenceDialog}
@@ -1402,7 +1525,7 @@ const SceneCardItem = memo(function SceneCardItem({ scene, onClick, disabled = f
     const loadMoveTargets = () => {
         const { presets, activePresetId: currentPresetId } = useSceneStore.getState()
         setMoveTargets(presets
-            .filter(preset => preset.id !== currentPresetId)
+            .filter(preset => preset.id !== currentPresetId && !preset.archived)
             .map(preset => ({ id: preset.id, name: preset.name })))
     }
     const onMoveToPreset = (targetPresetId: string) => {

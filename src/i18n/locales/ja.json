@@ -2,7 +2,7 @@
   "scenePrivate": {
     "console": "コンソール",
     "command": "コマンド",
-    "invalidCommand": "未対応のコマンドです。scene.stack または scene.czip に on/off を指定してください。",
+    "invalidCommand": "未対応のコマンドです。表示されているコマンドに on/off を指定してください。",
     "notReady": "設定を読み込み中です。完了後に再入力してください。",
     "characterZip": "キャラクター別ZIP出力",
     "reading": "キャラクターメタデータを確認中…",
@@ -40,7 +40,7 @@
   },
   "announcement": {
     "title": "お知らせ",
-    "body": "• シーン生成を途中でキャンセルできない問題を修正しました。\n\n• シーンで使用したシードがパラメータ画面のシードと一致しない問題を修正しました。",
+    "body": "• シーンプリセットのアーカイブ機能を追加しました。\n  あまり使わないプリセットを一覧で非表示にし、いつでも元に戻せます。シーンと画像の紐付けはそのまま維持されます。\n\n• 複数キャラクターシーンの位置指定をオン/オフするボタンを追加しました。\n  キャラクター位置の画面でオフにすると、指定した位置を残したまま生成には適用しません。設定はすべてのシーンに共通です。",
     "confirm": "確認しました"
   },
   "app": {
@@ -219,7 +219,17 @@
     "noImages": "生成された画像がありません",
     "applyResolution": "選択シーンに解像度適用",
     "gridColumnsDesc": "グリッド列数変更",
-    "deletePreset": "プリセット削除"
+    "deletePreset": "プリセット削除",
+    "archive": "アーカイブ",
+    "archiveDescription": "アーカイブしたプリセットは一覧で非表示になるだけで、シーンと画像の紐付けはそのまま保管されます。",
+    "sendToArchive": "アーカイブに送る",
+    "sendCurrentToArchive": "現在のプリセットをアーカイブに送る",
+    "restorePreset": "元に戻す",
+    "archiveEmpty": "アーカイブは空です",
+    "archiveSummary": "シーン {{scenes}}件 · 画像 {{images}}枚",
+    "presetArchived": "「{{name}}」をアーカイブに送りました",
+    "archiveNameConflict": "アーカイブに保存フォルダー名が同じプリセット「{{name}}」があります。別の名前を使用してください。",
+    "confirmDeletePreset": "プリセット「{{name}}」を削除しますか？"
   },
   "sceneSequence": {
     "shortTitle": "\u30ad\u30e5\u30fc\u7e70\u308a\u8fd4\u3057",
@@ -307,6 +317,7 @@
     "cycleGender": "性別を切り替え",
     "position": "キャラクター位置",
     "clearPosition": "位置を解除",
+    "positionToggle": "複数キャラクターシーンの位置機能を有効化",
     "enable": "複数キャラクタースロットを有効化",
     "disable": "複数キャラクタースロットを無効化"
   },

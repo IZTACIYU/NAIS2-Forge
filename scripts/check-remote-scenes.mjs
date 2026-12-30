@@ -16,7 +16,7 @@ const characters = [{ id: 'main', name: 'Main', enabled: true, prompt: 'main', n
 const scenes = [{ id: 'a', name: 'A', scenePrompt: 'PC A', sceneNegativePrompt: 'PC negative', width: 832, height: 1216, folderPath: '/existing/A', queueCount: 7, images: [] },
   { id: 'b', name: 'B', scenePrompt: 'PC B', width: 1216, height: 832, folderPath: '/existing/B', queueCount: 3, images: [] }]
 const settings = { savePath: '/not-used', useStreaming: false, imageFormat: 'png', expertSceneRandomCharactersEnabled: true, sceneRandomCharactersActive: true,
-  expertSceneCharacterAdditionsEnabled: true, sceneCharacterAdditionMode: 'scene', generationDelay: 0, generationDelayJitter: 0 }
+  expertSceneCharacterAdditionsEnabled: true, sceneCharacterAdditionMode: 'scene', sceneMultiCharacterPositionEnabled: true, generationDelay: 0, generationDelayJitter: 0 }
 const gen = { promptPartEnabled: { base: true, additional: true, detail: true, negative: true }, basePrompt: 'PC base', additionalPrompt: 'PC add', detailPrompt: 'PC detail', negativePrompt: 'PC neg', inpaintingPrompt: 'stale inpaint',
   i2iMode: 'inpaint', model: 'nai-diffusion-5-full', seed: 123, seedLocked: true, isGenerating: false, generatingMode: null, setGeneratingMode(value) { gen.generatingMode = value },
   setSeed(value) { gen.seed = value } }
@@ -91,6 +91,25 @@ await core.generateSceneImage({ presetId: 'p', scene: scenes[0] })
 assert.deepEqual(requests.at(-1).positiveParts.map(part => part.value), ['PC base', '', 'PC add', 'PC A', 'PC detail'])
 assert.deepEqual(requests.at(-1).characterInputs.map(input => input.character.id), ['main'])
 assert.equal(JSON.stringify({ scenes, characters, settings, basePrompt: gen.basePrompt, activePresetId: state.activePresetId, sessionId: state.generationSessionId }), baseline)
+// Turning scene positions off must keep the stored slots and prompts, and turning it on must restore them.
+settings.expertSceneMultiCharacterEnabled = true
+scenes[0].multiCharacterSlots = [{ id: 'pc-slot', target: 'manual', characterId: 'main', prompt: 'slot prompt', position: { x: .2, y: .8 } }]
+const storedSlots = JSON.stringify(scenes[0].multiCharacterSlots)
+const mainInput = async options => {
+  await core.generateSceneImage({ presetId: 'p', scene: scenes[0], ...options })
+  const request = requests.at(-1), input = request.characterInputs.find(item => item.appendedPrompts)
+  return { usesPositions: request.characterPositionEnabled, position: input.position, prompts: input.appendedPrompts }
+}
+const slotOn = { usesPositions: true, position: { x: .2, y: .8 }, prompts: ['slot prompt'] }
+assert.deepEqual(await mainInput(), slotOn)
+settings.sceneMultiCharacterPositionEnabled = false
+characters[0].position = { x: .5, y: .1 }
+assert.deepEqual(await mainInput(), { usesPositions: false, position: { x: .5, y: .1 }, prompts: ['slot prompt'] })
+assert.equal((await mainInput({ draft })).usesPositions, false, 'web scenes must follow the same toggle')
+assert.equal(JSON.stringify(scenes[0].multiCharacterSlots), storedSlots)
+settings.sceneMultiCharacterPositionEnabled = true
+assert.deepEqual(await mainInput(), slotOn)
+delete characters[0].position; delete scenes[0].multiCharacterSlots; delete settings.expertSceneMultiCharacterEnabled
 // The parameter seed follows ordinary scene generation; remote settings must leave it alone.
 const sceneSeed = async options => { await core.generateSceneImage({ presetId: 'p', scene: scenes[0], ...options }); return requests.at(-1).seed }
 assert.equal(await sceneSeed(), 123); assert.equal(gen.seed, 123)
